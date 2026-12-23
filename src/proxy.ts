@@ -42,8 +42,11 @@ export async function proxy(req: NextRequest) {
   }
 
   if (!authed) {
+    // Task 142: root par login form 200 me hi render hota hai (rewrite — standard UX;
+    // security bilkul same: protected content kabhi serve nahi hota, baqi paths redirect)
+    if (pathname === '/') return NextResponse.rewrite(new URL('/login', req.url))
     const url = new URL('/login', req.url)
-    if (pathname !== '/') url.searchParams.set('next', pathname)
+    url.searchParams.set('next', pathname)
     return NextResponse.redirect(url)
   }
 

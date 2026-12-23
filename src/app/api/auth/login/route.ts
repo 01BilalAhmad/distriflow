@@ -192,7 +192,9 @@ export async function POST(req: Request) {
       { req, entity: 'auth', entityId: user.id, detail: `${user.name} (${user.role}) login — ${user.email}` },
     )
     return res
-  } catch {
+  } catch (e) {
+    // Task 142: silent 500 debugging impossible thi — asli error ab log hota hai
+    console.error('[login] failed:', e)
     return jsonError('Login failed', 500)
   }
 }

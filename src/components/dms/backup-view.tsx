@@ -3,6 +3,7 @@
 /**
  * Task 36 — Backup & Safety view (MEGA_ADMIN only).
  *
+ * - Task 142: BackupPortal (GitHub offsite backup portal) sab se upar render hota hai
  * - "Create Backup Now" -> POST /api/backup (VACUUM INTO consistent snapshot)
  * - Backup list: name / size / date + Download (GET ?download=name)
  * - Live DB (db/custom.db) kabhi directly download nahi hoti — sirf snapshots.
@@ -15,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useToast } from '@/hooks/use-toast'
 import { useDMS } from '@/lib/dms-store'
+import { BackupPortal } from '@/components/dms/backup-portal'
 
 interface BackupMeta {
   name: string
@@ -148,6 +150,8 @@ export function BackupView() {
 
   return (
     <div className="space-y-4 max-w-4xl mx-auto">
+      <BackupPortal />
+
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-start justify-between gap-3 flex-wrap">
