@@ -85,7 +85,9 @@ const NAV: { key: string; label: string; icon: typeof LayoutDashboard; roles: st
   { key: 'products', label: 'Products', icon: Package, roles: ['DISTRIBUTOR'], group: 'Stock & Catalog', desc: 'Items, rates & cartons' },
   { key: 'schemes', label: 'Schemes & Promotions', icon: Gift, roles: ['DISTRIBUTOR'], group: 'Stock & Catalog', desc: 'Promotions & offers' },
   // Field Operations — routes / dukaanein / team
-  { key: 'pjp', label: 'PJP / Routes', icon: Route, roles: ['DISTRIBUTOR', 'SALESMAN'], group: 'Field Operations', desc: 'Routes & visit schedule' },
+  // Task 143-b — PJP page KHATAM (user: "us page ka koi kaam nai, khatam kr do"):
+  // Task 82 se route AUTO hai (Outlets par booker+din assign) — booker app /api/pjp/today se
+  // aaj ki route khud banati hai, dashboard KPIs + Visit Compliance report + Visit Map waise hi chalte rahenge.
   { key: 'outlets', label: 'Outlets', icon: Store, roles: ['DISTRIBUTOR', 'SALESMAN'], group: 'Field Operations', desc: 'Shops & booker assignment' },
   // Task 85 — booker ne jo nayi shops tag ki (offline app/web), admin yahan approve karta hai
   { key: 'new-shops', label: 'New Shops', icon: Store, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Booker-tagged shops — approval & edit' },

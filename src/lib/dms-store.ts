@@ -24,7 +24,6 @@ export type ViewKey =
   | 'outlets'
   | 'new-shops'
   | 'distributors'
-  | 'pjp'
   | 'visit-map'
   | 'field-force'
   | 'schemes'

@@ -177,7 +177,7 @@ export function DashboardView() {
     // main app-shell mein overflow-hidden hai (har view apna internal layout manage
     // karta hai) magar dashboard koi internal scroll container rakhta hi nahi tha →
     // viewport se lamba content (Day Book / No Visit card ka aadha nichla hissa)
-    // KABHI scroll nahi ho sakta tha. pjp-view jaisa hi pattern: h-full +
+    // KABHI scroll nahi ho sakta tha. page-shell pattern: h-full +
     // overflow-y-auto + pr-1 (scrollbar ke liye jagah).
     <div
       className="df-dash h-full space-y-3 overflow-y-auto overscroll-contain pr-1 text-[13px]"
@@ -432,7 +432,7 @@ export function DashboardView() {
             Task 139: teeno bottom cards lg:col-span-6 — Overdue+Pending upar wali row,
             No Visit neeche (sab cards ko hamesha kaafi space milta hai) */}
         <section className="rounded-lg border bg-white shadow-sm lg:col-span-6" style={{ borderColor: C.line }}>
-          <CardHead icon={I.pin} title="No Visit — 7+ Days" right={<Link href="/pjp" className="font-bold text-blue-700 hover:underline">PJP →</Link>} />
+          <CardHead icon={I.pin} title="No Visit — 7+ Days" right={<Link href="/outlets" className="font-bold text-blue-700 hover:underline">Outlets →</Link>} />
           <div className="p-3">
             {data.noVisit.length === 0 && <p className="py-6 text-center text-slate-400">Sab shops cover ho rahi hain ✓</p>}
             {data.noVisit.map((r) => (

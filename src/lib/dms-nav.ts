@@ -29,7 +29,6 @@ export const VIEW_PATH: Record<ViewKey, string> = {
   // Task 85 — booker-tagged new shops (admin approval)
   'new-shops': '/new-shops',
   distributors: '/distributors',
-  pjp: '/pjp',
   'visit-map': '/visit-map',
   'field-force': '/field-force',
   schemes: '/schemes',
