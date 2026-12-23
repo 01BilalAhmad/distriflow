@@ -55,10 +55,10 @@ const NAV: { key: string; label: string; icon: typeof LayoutDashboard; roles: st
   { key: 'settlement', label: 'Settlement', icon: Wallet, roles: ['DISTRIBUTOR'], group: 'Sales', desc: 'Cash & udhaar hisaab' },
   // Task 33 — posted (settled) summaries ki history apna page — settlement page par sirf unsettled kaam
   { key: 'posted-summaries', label: 'Posted Summaries', icon: ReceiptText, roles: ['DISTRIBUTOR'], group: 'Sales', desc: 'Settled summaries history — cash, udhaar, returns' },
-  // Finance — khata / wapasi / returns
-  { key: 'ledgers', label: 'Shop Ledgers', icon: BookText, roles: ['DISTRIBUTOR'], group: 'Finance', desc: 'Har shop ka khata' },
-  { key: 'recovery', label: 'Recovery (Wasooli)', icon: HandCoins, roles: ['DISTRIBUTOR'], group: 'Finance', desc: 'Wasooli & pending amounts' },
-  { key: 'returns', label: 'Returns & Claims', icon: Undo2, roles: ['DISTRIBUTOR'], group: 'Finance', desc: 'Wapasi & claims' },
+  // Recovery Section — khata / wapasi / returns (user directive: "Finance" ka naam "Recovery Section" rakho)
+  { key: 'ledgers', label: 'Shop Ledgers', icon: BookText, roles: ['DISTRIBUTOR'], group: 'Recovery Section', desc: 'Har shop ka khata' },
+  { key: 'recovery', label: 'Recovery (Wasooli)', icon: HandCoins, roles: ['DISTRIBUTOR'], group: 'Recovery Section', desc: 'Wasooli & pending amounts' },
+  { key: 'returns', label: 'Returns & Claims', icon: Undo2, roles: ['DISTRIBUTOR'], group: 'Recovery Section', desc: 'Wapasi & claims' },
   // Task 69 — Reports APNA POORA MODULE — har report ka apna URL
   { key: 'reports', label: 'Overview', icon: BarChart3, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Sab reports ka KPI snapshot' },
   { key: 'reports-sales-profit', label: 'Sales & Profit', icon: TrendingUp, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Revenue vs profit analysis' },
@@ -111,7 +111,7 @@ type NavModule = { name: string; icon: typeof LayoutDashboard; items: NavEntry[]
 const MODULES: { name: string; icon: typeof LayoutDashboard }[] = [
   { name: 'Overview', icon: LayoutDashboard },
   { name: 'Sales', icon: ShoppingCart },
-  { name: 'Finance', icon: Wallet },
+  { name: 'Recovery Section', icon: Wallet },
   { name: 'Reports', icon: BarChart3 },
   { name: 'Stock & Catalog', icon: Package },
   { name: 'Field Operations', icon: Route },
