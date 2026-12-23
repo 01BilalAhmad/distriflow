@@ -19,6 +19,7 @@ export interface MapPoint {
   lat: number
   lng: number
   status: string // PENDING | CHECKED_IN | COMPLETED | MISSED
+  kind?: 'outlet' | 'gps' // outlet = dukaan ka saved pin, gps = booker app ki check-in location (Task 143-c)
   name: string
   code: string
   channel: string
@@ -75,6 +76,9 @@ function fmtTime(iso: string | null): string {
 }
 
 export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapRoute[] }) {
+  // Task 143-c: GPS dots baad mein render hon — outlet pin ke UPAR nazar aayein (donu paas hon to overlap hota hai)
+  const outletPoints = points.filter((p) => p.kind !== 'gps')
+  const gpsPoints = points.filter((p) => p.kind === 'gps')
   return (
     <MapContainer
       center={[30.3753, 69.3451]}
@@ -96,7 +100,7 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
         />
       ))}
 
-      {points.map((p) => (
+      {outletPoints.map((p) => (
         <CircleMarker
           key={p.id}
           center={[p.lat, p.lng]}
@@ -120,6 +124,32 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
                 {p.status.replace('_', ' ')}
                 {p.checkInAt ? ` — ${fmtTime(p.checkInAt)}` : ''}
               </div>
+              <div className="text-slate-400">{p.salesmanName}</div>
+            </div>
+          </Tooltip>
+        </CircleMarker>
+      ))}
+
+      {/* Task 143-c — BOOKER GPS DOTS: booker app se Check-In ke waqt captured asli location.
+          Pehle ye data DB mein save to hota tha magar map par draw nahi hota tha (Task 36 bug) —
+          isi liye "booker ki location map par nai aati" complaint aayi thi. Ab BLUE dot = booker GPS. */}
+      {gpsPoints.map((p) => (
+        <CircleMarker
+          key={p.id}
+          center={[p.lat, p.lng]}
+          radius={5}
+          pathOptions={{
+            color: '#ffffff',
+            weight: 1.5,
+            fillColor: '#2563eb',
+            fillOpacity: 0.95,
+          }}
+        >
+          <Tooltip direction="top" offset={[0, -6]}>
+            <div className="text-xs leading-snug">
+              <div className="font-bold text-blue-700">Booker GPS (app location)</div>
+              <div className="text-slate-500">{p.name}</div>
+              <div>{p.checkInAt ? `Check-in — ${fmtTime(p.checkInAt)}` : 'Check-in'}</div>
               <div className="text-slate-400">{p.salesmanName}</div>
             </div>
           </Tooltip>

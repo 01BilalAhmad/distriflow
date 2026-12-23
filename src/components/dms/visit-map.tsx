@@ -111,23 +111,61 @@ export function VisitMapView() {
     load()
   }, [load])
 
+  // Task 143-c — DUSRE points: booker app ki asli check-in GPS location (blue dot).
+  // Pehle sirf outlet.lat/lng plot hota tha — booker GPS (checkInLat/Lng) API se aata tha magar
+  // map par draw nahi hota tha. Agar dukaan ke paas hi coordinates nahi, to booker GPS fallback pin banta hai.
   const points: MapPoint[] = useMemo(() => {
     const out: MapPoint[] = []
     for (const p of data?.plans ?? []) {
       for (const v of p.visits) {
-        if (v.outlet.lat == null || v.outlet.lng == null) continue
-        out.push({
-          id: v.id,
-          lat: v.outlet.lat,
-          lng: v.outlet.lng,
-          status: v.status,
-          name: v.outlet.name,
-          code: v.outlet.code,
-          channel: v.outlet.channel,
-          checkInAt: v.checkInAt,
-          sequence: v.sequence,
-          salesmanName: p.salesmanName,
-        })
+        const hasOutlet = v.outlet.lat != null && v.outlet.lng != null
+        const hasGps = v.checkInLat != null && v.checkInLng != null
+        if (hasOutlet) {
+          out.push({
+            id: v.id,
+            lat: v.outlet.lat as number,
+            lng: v.outlet.lng as number,
+            status: v.status,
+            kind: 'outlet',
+            name: v.outlet.name,
+            code: v.outlet.code,
+            channel: v.outlet.channel,
+            checkInAt: v.checkInAt,
+            sequence: v.sequence,
+            salesmanName: p.salesmanName,
+          })
+        } else if (hasGps) {
+          // Fallback: dukaan ki GPS nahi, magar booker wahan check-in kar chuka — us location par pin
+          out.push({
+            id: `${v.id}-gps`,
+            lat: v.checkInLat as number,
+            lng: v.checkInLng as number,
+            status: v.status,
+            kind: 'outlet',
+            name: v.outlet.name,
+            code: v.outlet.code,
+            channel: v.outlet.channel,
+            checkInAt: v.checkInAt,
+            sequence: v.sequence,
+            salesmanName: p.salesmanName,
+          })
+        }
+        // Booker ka apna GPS dot — outlet pin ho ya na ho, asli app location hamesha dikhe
+        if (hasGps) {
+          out.push({
+            id: `${v.id}-gpsdot`,
+            lat: v.checkInLat as number,
+            lng: v.checkInLng as number,
+            status: v.status,
+            kind: 'gps',
+            name: v.outlet.name,
+            code: v.outlet.code,
+            channel: v.outlet.channel,
+            checkInAt: v.checkInAt,
+            sequence: v.sequence,
+            salesmanName: p.salesmanName,
+          })
+        }
       }
     }
     return out
@@ -151,6 +189,11 @@ export function VisitMapView() {
   }, [data])
 
   const noGps = (data?.stats.planned ?? 0) - (data?.stats.withGps ?? 0)
+  // Task 143-c: kitne check-ins mein booker ki app GPS aayi (blue dots wahi dikhate hain)
+  const gpsCheckIns = useMemo(
+    () => (data?.plans ?? []).reduce((n, p) => n + p.visits.filter((v) => v.checkInLat != null && v.checkInLng != null).length, 0),
+    [data],
+  )
 
   const KPI = ({ icon: Icon, label, value, cls }: { icon: LucideIcon; label: string; value: string | number; cls: string }) => (
     <Card className={`border ${cls}`}>
@@ -197,11 +240,12 @@ export function VisitMapView() {
       </div>
 
       {/* KPI row */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 shrink-0">
         <KPI icon={Route} label="Coverage" value={`${data?.stats.coveragePct ?? 0}%`} cls="border-blue-200 bg-blue-50 text-blue-700" />
         <KPI icon={Route} label="Planned" value={data?.stats.planned ?? 0} cls="border-slate-200 bg-white text-slate-700" />
         <KPI icon={LocateFixed} label="Visited" value={data?.stats.visited ?? 0} cls="border-emerald-200 bg-emerald-50 text-emerald-700" />
         <KPI icon={MapPinOff} label="Missed" value={data?.stats.missed ?? 0} cls="border-red-200 bg-red-50 text-red-700" />
+        <KPI icon={LocateFixed} label="GPS Check-ins" value={gpsCheckIns} cls="border-indigo-200 bg-indigo-50 text-indigo-700" />
         <KPI icon={MapPinOff} label="No GPS" value={noGps} cls="border-amber-200 bg-amber-50 text-amber-700" />
       </div>
 
@@ -222,6 +266,7 @@ export function VisitMapView() {
               ['#f59e0b', 'Check-in'],
               ['#94a3b8', 'Pending'],
               ['#ef4444', 'Missed'],
+              ['#2563eb', 'Booker GPS'],
             ].map(([c, l]) => (
               <span key={l} className="flex items-center gap-1">
                 <span className="inline-block h-2.5 w-2.5 rounded-full border border-white shadow-sm" style={{ background: c }} /> {l}
@@ -253,7 +298,10 @@ export function VisitMapView() {
                         <span className="text-slate-400 w-5 text-right shrink-0">{v.sequence}.</span>
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-slate-700 truncate">{v.outlet.name}</p>
-                          <p className="text-[10px] text-slate-400">{v.outlet.code} · {fmtTime(v.checkInAt)}</p>
+                          <p className="text-[10px] text-slate-400">
+                            {v.outlet.code} · {fmtTime(v.checkInAt)}
+                            {v.checkInLat != null && v.checkInLng != null && <span className="ml-1 font-bold text-blue-600">· GPS ✓</span>}
+                          </p>
                         </div>
                         <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${STATUS_STYLE[v.status] ?? ''}`}>
                           {STATUS_LABEL[v.status] ?? v.status}
