@@ -12,7 +12,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const { id } = await params
     const body = await req.json()
-    const { name, ownerName, phone, address, city, channel, creditDays, creditLimit, ntn, cnic, filerStatus, visitDays, salesmanId } = body
+    // Task 143-d: lat/lng bhi — edit dialog se GPS capture ho kar save ho sake
+    const { name, ownerName, phone, address, city, channel, creditDays, creditLimit, ntn, cnic, filerStatus, visitDays, salesmanId, lat, lng } = body
 
     const existing = await db.outlet.findUnique({ where: { id } })
     if (!existing) return jsonError('Outlet not found', 404)
@@ -26,6 +27,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     let nextStatus = existing.filerStatus
     if (filerStatus === 'FILER' || filerStatus === 'NON_FILER') nextStatus = filerStatus
     else if (ntn !== undefined && nextNtn) nextStatus = 'FILER' // NTN add hua to Filer default
+
+    // Task 143-d: GPS location — dono coordinates valid hon tabhi save (half-update avoid);
+    // undefined ya invalid = existing unchanged
+    const latN = Number(lat)
+    const lngN = Number(lng)
+    const gpsValid =
+      lat !== undefined && lng !== undefined &&
+      Number.isFinite(latN) && Number.isFinite(lngN) &&
+      Math.abs(latN) <= 90 && Math.abs(lngN) <= 180
 
     const outlet = await db.outlet.update({
       where: { id },
@@ -45,6 +55,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         visitDays: visitDays !== undefined ? sanitizeVisitDays(visitDays) : existing.visitDays,
         // Task 68: shop ko order booker ko assign — '' ya null = unassigned (kisi ke route par nahi)
         salesmanId: salesmanId !== undefined ? (salesmanId || null) : existing.salesmanId,
+        lat: gpsValid ? latN : existing.lat,
+        lng: gpsValid ? lngN : existing.lng,
       },
     })
     return Response.json({ outlet })

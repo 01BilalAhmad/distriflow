@@ -16,7 +16,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const visit = await db.visit.findUnique({
       where: { id },
-      include: { plan: true, outlet: { select: { distributorId: true, salesmanId: true } } },
+      include: { plan: true, outlet: { select: { id: true, distributorId: true, salesmanId: true, lat: true, lng: true } } },
     })
     if (!visit) return jsonError('Visit not found', 404)
 
@@ -32,10 +32,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (action === 'CHECK_IN') {
       if (visit.status !== 'PENDING') return jsonError('Visit already started hai')
       const now = new Date()
+      const latN = lat != null && Number.isFinite(Number(lat)) ? Number(lat) : null
+      const lngN = lng != null && Number.isFinite(Number(lng)) ? Number(lng) : null
       await db.visit.update({
         where: { id },
-        data: { status: 'CHECKED_IN', checkInAt: now, checkInLat: lat ?? null, checkInLng: lng ?? null },
+        data: { status: 'CHECKED_IN', checkInAt: now, checkInLat: latN, checkInLng: lngN },
       })
+      // Task 143-d: dukaan ki apni location DB mein nahi thi to booker ki pehli check-in GPS se
+      // OUTLET ki location auto-backfill — map par shop ka pin khud banta jayega (no manual work)
+      if (latN != null && lngN != null && visit.outlet.lat == null && visit.outlet.lng == null) {
+        await db.outlet.update({ where: { id: visit.outlet.id }, data: { lat: latN, lng: lngN } })
+      }
       await db.pJPPlan.update({ where: { id: visit.planId }, data: { status: 'IN_PROGRESS' } })
       return Response.json({ status: 'CHECKED_IN', checkInAt: now.toISOString() })
     }

@@ -137,7 +137,11 @@ export function OutletsView() {
       <div className="flex shrink-0 flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Geo-tagged Outlets</h2>
-          <p className="text-xs text-slate-500">{outlets.length} retailers — {filerCount} Filer, {outlets.length - filerCount} Non-Filer (advance tax bill par add)</p>
+          <p className="text-xs text-slate-500">
+            {outlets.length} retailers — {filerCount} Filer, {outlets.length - filerCount} Non-Filer (advance tax bill par add)
+            {/* Task 143-d: GPS coverage — kitni shops map par pin banengi */}
+            {(() => { const g = outlets.filter((o) => o.lat != null && o.lng != null).length; return <span className="font-semibold text-indigo-600"> · {g}/{outlets.length} GPS ✓</span> })()}
+          </p>
         </div>
         {user?.role !== 'SALESMAN' && (
           <div className="flex gap-2">
@@ -193,6 +197,12 @@ export function OutletsView() {
                       <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50 text-[10px]">FILER 0.5%</Badge>
                     ) : (
                       <Badge variant="outline" className="border-amber-200 text-amber-700 bg-amber-50 text-[10px]">NON-FILER 2.5%</Badge>
+                    )}
+                    {/* Task 143-d: GPS badge — kaunsi shop map par dikhegi ek nazar mein */}
+                    {o.lat != null && o.lng != null ? (
+                      <Badge variant="outline" className="border-indigo-200 text-indigo-700 bg-indigo-50 text-[10px]">GPS ✓</Badge>
+                    ) : (
+                      <Badge variant="outline" className="border-slate-200 text-slate-400 bg-slate-50 text-[10px]">No GPS</Badge>
                     )}
                   </div>
                 </div>
@@ -371,7 +381,9 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
         visitDays: outlet.visitDays ? outlet.visitDays.split(',').filter(Boolean) : [],
         salesmanId: outlet.salesmanId ?? '',
       } : { name: '', ownerName: '', phone: '', address: '', city: 'Lahore', channel: 'KIRYANA', creditDays: '7', creditLimit: '0', ntn: '', cnic: '', filerStatus: 'NON_FILER', visitDays: [], salesmanId: '' })
-      setCoords(null)
+      // Task 143-d: edit mode mein mojooda GPS coords load karo — pehle null reset ho jate the
+      // aur PATCH bhi lat/lng bhejta hi nahi tha → shop ki location KABHI add/update nahi ho sakti thi
+      setCoords(outlet && outlet.lat != null && outlet.lng != null ? { lat: outlet.lat, lng: outlet.lng } : null)
       if (user) {
         api<{ salesmen: SalesmanPerfDTO[] }>(`/api/field-force?userId=${user.id}`).then((r) => setSalesmen(r.salesmen)).catch(() => {})
         api<{ categories: ShopCategoryDTO[] }>(`/api/shop-categories?userId=${user.id}`)
@@ -410,10 +422,11 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
       if (editing && outlet) {
         await api(`/api/outlets/${outlet.id}`, {
           method: 'PATCH',
-          body: JSON.stringify({ ...form, creditDays: Number(form.creditDays), creditLimit: Number(form.creditLimit) || 0, ntn: form.ntn.trim() || null, cnic: form.cnic.trim() || null, visitDays, salesmanId: form.salesmanId || null }),
+          // Task 143-d: lat/lng bhi bhejo (undefined = unchanged — JSON.stringify undefined keys drop karta hai)
+          body: JSON.stringify({ ...form, creditDays: Number(form.creditDays), creditLimit: Number(form.creditLimit) || 0, ntn: form.ntn.trim() || null, cnic: form.cnic.trim() || null, visitDays, salesmanId: form.salesmanId || null, lat: coords?.lat, lng: coords?.lng }),
         })
         const assigned = salesmen.find((s) => s.id === form.salesmanId)
-        toast({ title: 'Outlet Updated ✓', description: `${form.name} — booker: ${assigned?.name ?? 'unassigned'}, visit days: ${form.visitDays.length ? form.visitDays.join(', ') : 'Roz'} save ho gaya` })
+        toast({ title: 'Outlet Updated ✓', description: `${form.name} — booker: ${assigned?.name ?? 'unassigned'}, visit days: ${form.visitDays.length ? form.visitDays.join(', ') : 'Roz'} save ho gaya${coords ? ', GPS location saved' : ''}` })
       } else {
         await api('/api/outlets', {
           method: 'POST',
@@ -527,19 +540,20 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
               {form.visitDays.length === 0 ? 'Koi day select nahi = shop <b>har roz</b> route mein rahegi' : `Booker ko ye shop sirf ${form.visitDays.join(', ')} ko nazar aayegi — end-of-month max recovery ke liye admin booker ki "All Routes" access ON karega (Recovery page)`}
             </p>
           </div>
-          {!editing && (
-            <div className="rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-slate-700 flex items-center gap-1"><MapPin className="h-4 w-4 text-emerald-600" /> Geo-tagging</p>
-                  <p className="text-xs text-slate-500">{coords ? `Captured: ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}` : 'Outlet ki GPS location capture karein'}</p>
-                </div>
-                <Button size="sm" variant="outline" onClick={captureGPS} disabled={gettingLoc} className="border-emerald-300 text-emerald-700">
-                  {gettingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 mr-1" />} Capture
-                </Button>
+          {/* Task 143-d: GPS block ab EDIT mode mein bhi — pehle sirf naye outlets par tha,
+              isliye purani shops ki location kabhi add nahi ho sakti thi (user complaint) */}
+          <div className="rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-700 flex items-center gap-1"><MapPin className="h-4 w-4 text-emerald-600" /> Geo-tagging</p>
+                <p className="text-xs text-slate-500">{coords ? <span className="font-semibold text-emerald-700">Captured: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}</span> : 'Outlet ki GPS location capture karein'}</p>
               </div>
+              <Button size="sm" variant="outline" onClick={captureGPS} disabled={gettingLoc} className="border-emerald-300 text-emerald-700">
+                {gettingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 mr-1" />} {coords ? 'Re-capture' : 'Capture'}
+              </Button>
             </div>
-          )}
+            <p className="text-[10px] text-slate-400 mt-1.5">Dukaan par khade ho kar Capture dabayein — ye location Visit Map par pin banegi</p>
+          </div>
         </div>
         <DialogFooter>
           <Button onClick={save} disabled={saving} className="w-full bg-emerald-600 hover:bg-emerald-700">
