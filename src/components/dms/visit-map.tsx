@@ -54,6 +54,8 @@ interface MapData {
   date: string
   salesmen: { id: string; name: string }[]
   plans: PlanRow[]
+  // Task 143-e: GPS-wali saari shops — hamesha map par grey dots
+  shops: { id: string; name: string; code: string; channel: string; lat: number; lng: number }[]
   stats: { planned: number; checkedIn: number; completed: number; missed: number; visited: number; withGps: number; coveragePct: number }
 }
 
@@ -114,8 +116,25 @@ export function VisitMapView() {
   // Task 143-c — DUSRE points: booker app ki asli check-in GPS location (blue dot).
   // Pehle sirf outlet.lat/lng plot hota tha — booker GPS (checkInLat/Lng) API se aata tha magar
   // map par draw nahi hota tha. Agar dukaan ke paas hi coordinates nahi, to booker GPS fallback pin banta hai.
+  // Task 143-e — TEEN layers: (1) saari GPS-wali shops grey dots (hamesha on — plan ho ya na ho
+  // map kabhi khali nahi lagta), (2) aaj ke visits ke colored pins, (3) booker app GPS blue dots
   const points: MapPoint[] = useMemo(() => {
     const out: MapPoint[] = []
+    for (const s of data?.shops ?? []) {
+      out.push({
+        id: `shop-${s.id}`,
+        lat: s.lat,
+        lng: s.lng,
+        status: 'SHOP',
+        kind: 'shop',
+        name: s.name,
+        code: s.code,
+        channel: s.channel,
+        checkInAt: null,
+        sequence: 0,
+        salesmanName: '',
+      })
+    }
     for (const p of data?.plans ?? []) {
       for (const v of p.visits) {
         const hasOutlet = v.outlet.lat != null && v.outlet.lng != null
@@ -267,6 +286,7 @@ export function VisitMapView() {
               ['#94a3b8', 'Pending'],
               ['#ef4444', 'Missed'],
               ['#2563eb', 'Booker GPS'],
+              ['#64748b', `Shops (${data?.shops.length ?? 0})`],
             ].map(([c, l]) => (
               <span key={l} className="flex items-center gap-1">
                 <span className="inline-block h-2.5 w-2.5 rounded-full border border-white shadow-sm" style={{ background: c }} /> {l}
@@ -283,7 +303,8 @@ export function VisitMapView() {
           <CardContent className="p-0 flex-1 overflow-y-auto">
             {!data || data.plans.length === 0 ? (
               <div className="h-full flex items-center justify-center text-sm text-slate-400 text-center px-6 py-10">
-                Is date par koi PJP plan nahi mila — dusri date select karein.
+                Is date par koi route/plan nahi mila.
+                {(data?.shops.length ?? 0) > 0 && <span className="mt-1 block">Magar {data?.shops.length} shops GPS ke sath map par nazar aa rahi hain (grey dots).</span>}
               </div>
             ) : (
               data.plans.map((p) => (

@@ -19,7 +19,7 @@ export interface MapPoint {
   lat: number
   lng: number
   status: string // PENDING | CHECKED_IN | COMPLETED | MISSED
-  kind?: 'outlet' | 'gps' // outlet = dukaan ka saved pin, gps = booker app ki check-in location (Task 143-c)
+  kind?: 'outlet' | 'gps' | 'shop' // outlet = dukaan ka saved pin, gps = booker app ki check-in location (Task 143-c), shop = saari GPS-wali shops ki hamesha-on layer (Task 143-e)
   name: string
   code: string
   channel: string
@@ -76,8 +76,9 @@ function fmtTime(iso: string | null): string {
 }
 
 export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapRoute[] }) {
-  // Task 143-c: GPS dots baad mein render hon — outlet pin ke UPAR nazar aayein (donu paas hon to overlap hota hai)
-  const outletPoints = points.filter((p) => p.kind !== 'gps')
+  // Task 143-e: render order — shops (sab se neeche) → outlet pins → GPS dots (sab se upar)
+  const shopPoints = points.filter((p) => p.kind === 'shop')
+  const outletPoints = points.filter((p) => p.kind !== 'gps' && p.kind !== 'shop')
   const gpsPoints = points.filter((p) => p.kind === 'gps')
   return (
     <MapContainer
@@ -85,6 +86,7 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
       zoom={5}
       className="h-full w-full rounded-xl z-0"
       scrollWheelZoom
+      preferCanvas
     >
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -98,6 +100,31 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
           positions={r.coords}
           pathOptions={{ color: ROUTE_COLORS[i % ROUTE_COLORS.length], weight: 3, opacity: 0.65, dashArray: '6 6' }}
         />
+      ))}
+
+      {/* Task 143-e — SAARI SHOPS LAYER: GPS-wali har shop ka chhota grey dot, hamesha on.
+          Pehle map sirf aaj ke PJP plans par depend karta tha — plan na ho to khali lagta tha.
+          Ab shops hamesha nazar aati hain (tooltip: naam/code); visits un par colored pins ban kar aate hain. */}
+      {shopPoints.map((p) => (
+        <CircleMarker
+          key={p.id}
+          center={[p.lat, p.lng]}
+          radius={4}
+          pathOptions={{
+            color: '#ffffff',
+            weight: 1,
+            fillColor: '#64748b',
+            fillOpacity: 0.75,
+          }}
+        >
+          <Tooltip direction="top" offset={[0, -6]}>
+            <div className="text-xs leading-snug">
+              <div className="font-bold">{p.name}</div>
+              <div className="text-slate-500">{p.code} &middot; {p.channel}</div>
+              <div className="text-slate-400">Shop location (saved)</div>
+            </div>
+          </Tooltip>
+        </CircleMarker>
       ))}
 
       {outletPoints.map((p) => (

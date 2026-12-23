@@ -61,6 +61,19 @@ export async function GET(req: Request) {
       orderBy: { name: 'asc' },
     })
 
+    // Task 143-e: SAARI saved shops bhi return karo — Visit Map pehle sirf aaj ke PJP plans par
+    // depand tha: plan na ho (booker ne app nahi khola) to map bilkul khali aa jata tha, chahe
+    // shops ki GPS saved ho. Ab shops ki layer hamesha plot hogi (grey dots) — visits us par overlay.
+    const shops = await db.outlet.findMany({
+      where: user.role === 'SALESMAN'
+        ? { salesmanId: user.id }
+        : salesmanFilter
+          ? { distributorId: user.profile!.id, salesmanId: salesmanFilter }
+          : { distributorId: user.profile!.id },
+      select: { id: true, name: true, code: true, channel: true, lat: true, lng: true },
+      orderBy: { name: 'asc' },
+    })
+
     const { gte, lt } = dayRange(dateParam)
     const plans = await db.pJPPlan.findMany({
       where: {
@@ -118,6 +131,8 @@ export async function GET(req: Request) {
       date: gte.toISOString(),
       salesmen,
       plans: rows,
+      // Task 143-e: sirf GPS wali shops (map par pin ban sakti hain)
+      shops: shops.filter((o) => o.lat != null && o.lng != null),
       stats: { planned, checkedIn, completed, missed, visited, withGps, coveragePct },
     })
   } catch (e) {
