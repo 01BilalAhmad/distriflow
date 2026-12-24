@@ -15,7 +15,7 @@ import { api, fmtPKR } from '@/lib/dms-api'
 import type { OutletDTO, SalesmanPerfDTO, ShopCategoryDTO } from '@/lib/dms-types'
 import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
 import { parseAmountCell, parseCoordPair, parseDateCell } from '@/lib/dms-outlet-import'
-import { Plus, Search, MapPin, Loader2, Phone, Store, Pencil, Settings2, FileText, CalendarDays, Upload, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
+import { Plus, Search, MapPin, Loader2, Phone, Store, Pencil, Settings2, FileText, CalendarDays, Upload, Download, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export const DAY_LIST = [
@@ -101,6 +101,8 @@ export function OutletsView() {
   const [editOutlet, setEditOutlet] = useState<OutletDTO | null>(null)
   const [taxOpen, setTaxOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Task 146: poora shop data CSV/Excel export
+  const [exporting, setExporting] = useState(false)
   // Task 103-c: existing shops ka NTN/CNIC/Owner/Phone bulk update
   const [updateOpen, setUpdateOpen] = useState(false)
   // Task 92: per-tenant shop categories — manager dialog + form selects isi list se
@@ -128,6 +130,29 @@ export function OutletsView() {
   }
   useEffect(() => { load() }, [user])
 
+  // Task 146: saari shops ka POORA data export — server se complete CSV aati hai
+  // (wo fields bhi jo UI cards mein nahi dikhte: advance, tagged-by, registered-on waghera)
+  async function exportCsv() {
+    setExporting(true)
+    try {
+      const res = await fetch('/api/outlets/export')
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error((data as { error?: string }).error ?? 'Export failed')
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `shops-export-${new Date().toISOString().slice(0, 10)}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast({ title: `Export ho gaya: ${outlets.length} shops ✓`, description: 'CSV download ho gayi — Excel mein khulegi (code, name, owner, phone, GPS, balance, credit... sab kuch)' })
+    } catch (e) {
+      toast({ title: 'Export fail', description: e instanceof Error ? e.message : 'Dobara koshish karein', variant: 'destructive' })
+    } finally { setExporting(false) }
+  }
+
   const filtered = useMemo(() => outlets.filter((o) => {
     if (taxFilter !== 'ALL' && o.filerStatus !== taxFilter) return false
     return `${o.name} ${o.code} ${o.code4 ?? ''} ${o.channel} ${o.address ?? ''} ${o.ntn ?? ''} ${o.cnic ?? ''}`.toLowerCase().includes(search.toLowerCase())
@@ -147,12 +172,15 @@ export function OutletsView() {
           </p>
         </div>
         {user?.role !== 'SALESMAN' && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setTaxOpen(true)} className="border-slate-300 text-slate-700 hover:bg-slate-50">
               <Settings2 className="h-4 w-4 mr-1.5" /> Tax Settings
             </Button>
             <Button variant="outline" onClick={() => setImportOpen(true)} className="border-emerald-300 text-emerald-700 hover:bg-emerald-50">
               <Upload className="h-4 w-4 mr-1.5" /> Bulk Import
+            </Button>
+            <Button variant="outline" onClick={exportCsv} disabled={exporting} className="border-violet-300 text-violet-700 hover:bg-violet-50" title="Saari shops ka POORA data CSV/Excel mein download karein — code, name, owner, phone, GPS, balance, credit, NTN... sab kuch">
+              {exporting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Download className="h-4 w-4 mr-1.5" />} Export
             </Button>
             <Button variant="outline" onClick={() => setUpdateOpen(true)} className="border-blue-300 text-blue-700 hover:bg-blue-50" title="Mojooda shops ka NTN / CNIC / Owner / Phone + Purana Balance Excel se update karein">
               <UserCog className="h-4 w-4 mr-1.5" /> Update Shops
