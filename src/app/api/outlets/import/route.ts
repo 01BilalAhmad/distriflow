@@ -4,7 +4,7 @@ import { requireUser } from '@/lib/api-auth'
 import { matchShopCategory, readShopCategories } from '@/lib/dms-settings'
 import { padCode4, CODE4_MAX } from '@/lib/dms-code4'
 import { postLedgerEntry } from '@/lib/dms-credit'
-import { openingNote, parseAmountCell, parseDateCell } from '@/lib/dms-outlet-import'
+import { openingNote, parseAmountCell, parseCoordPair, parseDateCell } from '@/lib/dms-outlet-import'
 import { audit } from '@/lib/audit'
 
 // Task 30 — BULK SHOPS IMPORT: Excel/CSV se ek sath saari shops import.
@@ -21,6 +21,10 @@ import { audit } from '@/lib/audit'
 // - openingDate column (optional): balance kis date ka tha (YYYY-MM-DD ya DD/MM/YYYY) —
 //   Aging 30/60/90 isi date se bucket banata hai; khali = aaj. Future date reject.
 // - creditLimit column (optional): shop ki udhaar had (Rs, 0 = no limit)
+// Task 145 — LOCATION IMPORT (optional Lat/Lng columns):
+// - lat/lng columns OPTIONAL — dono khali = shop bina location (booker check-in se auto pin)
+// - Ghalat/ulta/aada/out-of-Pakistan coordinates par POORI ROW SKIP (ghalat pin > no pin)
+// - Ye location sath hi LOCK ho jati hai (Task 145 lock rule) — update sirf admin ke
 
 const DAY_CODES = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const
 
@@ -89,6 +93,7 @@ export async function POST(req: Request) {
       city: string; channel: string; creditDays: number; ntn: string | null; cnic: string | null
       filerStatus: string; visitDays: string; salesmanId: string | null; distributorId: string
       creditLimit: number; openingBalance: number; openingDate: Date | null
+      lat: number | null; lng: number | null
     }[] = []
 
     for (let i = 0; i < rows.length; i++) {
@@ -149,6 +154,13 @@ export async function POST(req: Request) {
         continue
       }
 
+      // Task 145: optional Lat/Lng — dono khali = no location; ghalat pair par poori row skip
+      const coords = parseCoordPair(raw['lat'], raw['lng'])
+      if (!coords.ok) {
+        skipped.push({ row: rowNum, name, reason: `Location: ${coords.reason}` })
+        continue
+      }
+
       // Unique code — single-add formula + collision bump
       let code = `OUT-${1005 + (baseCount + toCreate.length + 1) * 5}`
       while (usedCodes.has(code)) code = `OUT-${parseInt(code.slice(4), 10) + 5}`
@@ -173,6 +185,8 @@ export async function POST(req: Request) {
         creditLimit: Math.max(0, cl.value),
         openingBalance: ob.value,
         openingDate: od.value,
+        lat: coords.value?.lat ?? null,
+        lng: coords.value?.lng ?? null,
       })
     }
 
@@ -210,7 +224,7 @@ export async function POST(req: Request) {
         req,
         entity: 'Outlet',
         entityId: `${created.length} shops`,
-        detail: `${created.length} shops import • ${skipped.length} skip • ${openingPosted} opening balances Rs ${openingTotal.toFixed(0)} • ${warnings.length} warnings`,
+        detail: `${created.length} shops import • ${skipped.length} skip • ${openingPosted} opening balances Rs ${openingTotal.toFixed(0)} • ${toCreate.filter((c) => c.lat != null).length} GPS pins • ${warnings.length} warnings`,
       },
     )
 

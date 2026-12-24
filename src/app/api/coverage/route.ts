@@ -18,6 +18,13 @@ import { dayMatches } from '@/lib/dms-day'
  * - orderStatus: us din us shop par kitne non-cancelled bills bane + total amount
  * - fridayOff: Jumma OFF toggle ON + date Friday → route nahi (empty groups)
  *
+ * Task 145 — LOCATION LOCK + RED FLAG:
+ * - todayGps = us din booker ki sab se pakki location — ORDER-time GPS (Order.orderLat/Lng,
+ *   app se order lete waqt) pehle, warna check-in GPS (fallback)
+ * - locDistance = todayGps aur shop ke saved pin ke darmiyan meters (haversine)
+ * - locMismatch = locDistance > LOC_MISMATCH_M — shop wale ne jagah change kar li / pin ghalat
+ *   → admin ko red flag (highlight + "Location Issue" filter) aur "Pin Update" action
+ *
  * Scope: DISTRIBUTOR = apni team, SALESMAN = sirf apna, MEGA_ADMIN blocked.
  */
 
@@ -33,6 +40,18 @@ function karachiHourNow(): number {
 }
 
 type VisitStatus = 'VISITED' | 'MISSED' | 'PENDING'
+
+/** Task 145: is se ziada door ka GPS = location mismatch (red flag) — GPS accuracy + gali/chauri margin */
+const LOC_MISMATCH_M = 150
+
+/** Haversine distance (meters) — do GPS points ke darmiyan seedhi line ka nahi, globe ka faasla */
+function metersBetween(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = Math.PI / 180
+  const dLat = (b.lat - a.lat) * rad
+  const dLng = (b.lng - a.lng) * rad
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2
+  return Math.round(2 * 6371000 * Math.asin(Math.sqrt(h)))
+}
 
 export async function GET(req: Request) {
   try {
@@ -117,7 +136,8 @@ export async function GET(req: Request) {
         status: { not: 'CANCELLED' },
         ...(user.role === 'SALESMAN' ? { salesmanId: user.id } : {}),
       },
-      select: { outletId: true, total: true },
+      // Task 145: orderLat/Lng bhi — order lete waqt ki GPS = aaj ki sab se pakki shop location
+      select: { outletId: true, total: true, orderLat: true, orderLng: true, orderDate: true },
     })
     const orderByOutlet = new Map<string, { count: number; amount: number }>()
     for (const o of orders) {
@@ -125,6 +145,21 @@ export async function GET(req: Request) {
       cur.count += 1
       cur.amount += o.total
       orderByOutlet.set(o.outletId, cur)
+    }
+
+    // Task 145: aaj ki per-shop GPS — ORDER-time GPS pehle (order lete waqt), warna check-in
+    // (visit ho magar order na bana to bhi location mil jaye). Ek din multiple orders = aakhri
+    // (orderDate ascending loop — baad wala overwrite karta hai)
+    const gpsByOutlet = new Map<string, { lat: number; lng: number; source: 'ORDER' | 'CHECK-IN' }>()
+    for (const o of [...orders].sort((a, b) => new Date(a.orderDate).getTime() - new Date(b.orderDate).getTime())) {
+      if (o.orderLat != null && o.orderLng != null) {
+        gpsByOutlet.set(o.outletId, { lat: o.orderLat, lng: o.orderLng, source: 'ORDER' })
+      }
+    }
+    for (const [outletId, v] of visitByOutlet) {
+      if (v.checkInLat != null && v.checkInLng != null && !gpsByOutlet.has(outletId)) {
+        gpsByOutlet.set(outletId, { lat: v.checkInLat, lng: v.checkInLng, source: 'CHECK-IN' })
+      }
     }
 
     // ---- Rows + status computation ----
@@ -141,6 +176,12 @@ export async function GET(req: Request) {
           else visitStatus = 'PENDING'
 
           const ord = orderByOutlet.get(o.id) ?? { count: 0, amount: 0 }
+
+          // Task 145: location mismatch — aaj ki GPS vs shop ke saved pin (dono hon to compare)
+          const tg = gpsByOutlet.get(o.id)
+          const locDistance = tg && o.lat != null && o.lng != null ? metersBetween({ lat: o.lat, lng: o.lng }, tg) : null
+          const locMismatch = locDistance != null && locDistance > LOC_MISMATCH_M
+
           return {
             outletId: o.id,
             name: o.name,
@@ -154,6 +195,11 @@ export async function GET(req: Request) {
             dbStatus: visit?.status ?? null,
             checkInAt: visit?.checkInAt ? new Date(visit.checkInAt).toISOString() : null,
             hasGps: visit?.checkInLat != null && visit?.checkInLng != null,
+            todayGpsLat: tg?.lat ?? null,
+            todayGpsLng: tg?.lng ?? null,
+            todayGpsSource: tg?.source ?? null,
+            locDistance,
+            locMismatch,
             orderCount: ord.count,
             orderAmount: Math.round(ord.amount * 100) / 100,
           }

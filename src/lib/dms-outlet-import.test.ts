@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openingNote, parseAmountCell, parseDateCell } from './dms-outlet-import'
+import { openingNote, parseAmountCell, parseCoordPair, parseDateCell } from './dms-outlet-import'
 
 // Task 132 — opening balance import ke pure parsers ka contract test.
 // Excel/CSV se aane wale real-world cells: "12,000", "Rs 5000/-", "(500)", serial dates...
@@ -110,5 +110,44 @@ describe('openingNote', () => {
     expect(openingNote(5000, 'import')).toContain('import')
     expect(openingNote(-500, 'update-import')).toContain('haq mein')
     expect(openingNote(-500, 'update-import')).toContain('update-import')
+  })
+})
+
+// Task 145 — optional Lat/Lng import columns ka contract test.
+describe('parseCoordPair', () => {
+  it('dono khali = null (location optional)', () => {
+    expect(parseCoordPair('', '')).toEqual({ ok: true, value: null })
+    expect(parseCoordPair(null, undefined)).toEqual({ ok: true, value: null })
+  })
+  it('valid Pakistan pair — Google Maps copy style', () => {
+    const r = parseCoordPair('28.4212', '70.2985')
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value).toEqual({ lat: 28.4212, lng: 70.2985 })
+  })
+  it('aada pair reject — ek khali ek bhara', () => {
+    const r = parseCoordPair('28.4212', '')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('dono likhein')
+  })
+  it('comma decimal reject — silent mangle band', () => {
+    expect(parseCoordPair('28,4212', '70.2985').ok).toBe(false)
+    const r = parseCoordPair('28.4212', '70,2985')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('comma')
+  })
+  it('garbage / out-of-range reject', () => {
+    expect(parseCoordPair('abc', '70.2985').ok).toBe(false)
+    expect(parseCoordPair('91', '70.2985').ok).toBe(false)
+    expect(parseCoordPair('28.4212', '181').ok).toBe(false)
+  })
+  it('ulta pair reject — Pakistan mein Lat < Lng hamesha', () => {
+    const r = parseCoordPair('70.2985', '28.4212')
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('ulta')
+  })
+  it('Pakistan bbox ke bahar reject — ghalat pin > no pin', () => {
+    const r = parseCoordPair('51.5074', '-0.1278') // London
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.reason).toContain('Pakistan')
   })
 })

@@ -93,6 +93,49 @@ export function parseDateCell(raw: unknown): ParseOk<Date | null> | ParseErr {
   return { ok: false, reason: `"${s}" date nahi hai — YYYY-MM-DD ya DD/MM/YYYY likhein` }
 }
 
+// Task 145 — LOCATION COLUMNS (optional Lat/Lng) bulk import ke liye.
+// Rules:
+//  - Dono khali = koi location nahi (null/null) — booker check-in GPS se auto pin lagega
+//  - Ek khali ek bhara = ERROR (aadha coordinate pin ghalat jagah lagata)
+//  - Comma decimal ("28,4212") = ERROR — silently mangle hone se behtar saaf rejection
+//  - Range + Pakistan sanity: ulta pair (Lat > Lng) ya Pakistan bbox ke bahar = ERROR
+//    (GHALAT PIN no-pin se zyada kharab — isliye row skip hoti hai, warning ke sath)
+
+/** Single coordinate cell — khali = null, dot-decimal number, range-checked */
+export function parseCoordCell(raw: unknown, kind: 'Lat' | 'Lng'): ParseOk<number | null> | ParseErr {
+  if (raw == null) return { ok: true, value: null }
+  const s = String(raw).trim()
+  if (!s) return { ok: true, value: null }
+  if (s.includes(',')) return { ok: false, reason: `${kind}: "${s}" mein comma hai — decimal point likhein (jaise 28.4212)` }
+  const n = Number(s)
+  if (!Number.isFinite(n)) return { ok: false, reason: `${kind}: "${s}" number nahi hai — Google Maps se decimal coordinate copy karein (jaise 28.4212)` }
+  if (kind === 'Lat' && Math.abs(n) > 90) return { ok: false, reason: `${kind}: ${s} valid latitude nahi (-90 se 90 tak hoti hai)` }
+  if (kind === 'Lng' && Math.abs(n) > 180) return { ok: false, reason: `${kind}: ${s} valid longitude nahi (-180 se 180 tak hota hai)` }
+  return { ok: true, value: Math.round(n * 1e6) / 1e6 } // 6 decimal ~ 11cm — GPS precision se zyada
+}
+
+/** Lat + Lng pair — dono khali = null (no location); warna Pakistan sanity ke sath validate */
+export function parseCoordPair(latRaw: unknown, lngRaw: unknown): ParseOk<{ lat: number; lng: number } | null> | ParseErr {
+  const la = parseCoordCell(latRaw, 'Lat')
+  if (!la.ok) return la
+  const ln = parseCoordCell(lngRaw, 'Lng')
+  if (!ln.ok) return ln
+  if (la.value == null && ln.value == null) return { ok: true, value: null }
+  if (la.value == null || ln.value == null) {
+    return { ok: false, reason: 'Lat aur Lng dono likhein ya dono khali chhorein — aadha coordinate pin ghalat jagah lagata' }
+  }
+  const lat = la.value
+  const lng = ln.value
+  // Pakistan mein Lat hamesha Lng se chota hai (23-38 vs 60-78) — ulta pair pakdein
+  if (lat > lng) {
+    return { ok: false, reason: `Lat ${lat} Lng ${lng} se bara hai — ulta likha lagta hai (Pakistan: Lat ~23-38, Lng ~60-78)` }
+  }
+  if (lat < 23 || lat > 38 || lng < 60 || lng > 79) {
+    return { ok: false, reason: `Lat ${lat}, Lng ${lng} Pakistan ke bahar lagte hain — Google Maps se shop ki sahi coordinates copy karein` }
+  }
+  return { ok: true, value: { lat, lng } }
+}
+
 /** Opening balance ledger note — positive = shop ka udhaar, negative = shop ke haq mein advance */
 export function openingNote(amount: number, via: 'import' | 'update-import'): string {
   return amount > 0

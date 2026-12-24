@@ -16,6 +16,8 @@ import { audit } from '@/lib/audit'
 // - NTN diya => shop FILER ban jati hai (single-add jaisa derive); NTN khali => filer
 //   status waisa hi rehta hai (accidental Filer flip band).
 // - Naam, booker, channel, visit days, address — KUCH nahi chherey jaate.
+// - Task 145: shop LOCATION (lat/lng) bhi yahan se NAHI badalti — location LOCKED hoti hai;
+//   update ka single rasta /api/outlets/[id]/location (admin + booker ki order GPS) hai.
 // Task 132 — OPENING BALANCE carve-out (pehla intentional balance touch):
 // - Purani shops (jo balance ke baghair import ho chuki thin) ka purana software balance
 //   ab isi sheet se post ho jata hai — openingBalance + openingDate columns.

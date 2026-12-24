@@ -2,7 +2,9 @@ import { db } from '@/lib/db'
 import { jsonError } from '@/lib/dms-scope'
 import { requireUser, tenantMismatch } from '@/lib/api-auth'
 
-/** Edit outlet — basic info + Filer/Non-Filer tax status + NTN + CNIC + visit days + route booker assignment */
+/** Edit outlet — basic info + Filer/Non-Filer tax status + NTN + CNIC + visit days + route booker assignment.
+ *  Task 145: shop ki LOCATION is endpoint se change NAHI hoti jab wo pehle se set ho (LOCK) —
+ *  location update ka single rasta /api/outlets/[id]/location (admin + booker GPS) hai. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     // Task 95: identity cookie se (pehle bilkul unauthenticated tha)
@@ -30,12 +32,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     // Task 143-d: GPS location — dono coordinates valid hon tabhi save (half-update avoid);
     // undefined ya invalid = existing unchanged
+    // Task 145: LOCATION LOCK — location ek dafa set = LOCKED. Edit dialog / PATCH se
+    // change NAHI hoti (booker/admin koi nahi) — sirf /api/outlets/[id]/location se,
+    // jo booker ki aaj ki order/check-in GPS ke sath ADMIN-only update karta hai.
     const latN = Number(lat)
     const lngN = Number(lng)
     const gpsValid =
       lat !== undefined && lng !== undefined &&
       Number.isFinite(latN) && Number.isFinite(lngN) &&
       Math.abs(latN) <= 90 && Math.abs(lngN) <= 180
+    const locLocked = existing.lat != null && existing.lng != null
 
     const outlet = await db.outlet.update({
       where: { id },
@@ -55,11 +61,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         visitDays: visitDays !== undefined ? sanitizeVisitDays(visitDays) : existing.visitDays,
         // Task 68: shop ko order booker ko assign — '' ya null = unassigned (kisi ke route par nahi)
         salesmanId: salesmanId !== undefined ? (salesmanId || null) : existing.salesmanId,
-        lat: gpsValid ? latN : existing.lat,
-        lng: gpsValid ? lngN : existing.lng,
+        lat: locLocked ? existing.lat : (gpsValid ? latN : existing.lat),
+        lng: locLocked ? existing.lng : (gpsValid ? lngN : existing.lng),
       },
     })
-    return Response.json({ outlet })
+    return Response.json({ outlet, locationLocked: locLocked })
   } catch (e) {
     console.error(e)
     return jsonError('Outlet update failed', 500)

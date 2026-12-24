@@ -14,8 +14,8 @@ import { useDMS } from '@/lib/dms-store'
 import { api, fmtPKR } from '@/lib/dms-api'
 import type { OutletDTO, SalesmanPerfDTO, ShopCategoryDTO } from '@/lib/dms-types'
 import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
-import { parseAmountCell, parseDateCell } from '@/lib/dms-outlet-import'
-import { Plus, Search, MapPin, Loader2, Phone, Store, Pencil, Settings2, FileText, CalendarDays, Upload, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog } from 'lucide-react'
+import { parseAmountCell, parseCoordPair, parseDateCell } from '@/lib/dms-outlet-import'
+import { Plus, Search, MapPin, Loader2, Phone, Store, Pencil, Settings2, FileText, CalendarDays, Upload, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export const DAY_LIST = [
@@ -59,12 +59,15 @@ export const OUTLET_IMPORT_COLUMNS: BulkColumn[] = [
   { key: 'openingBalance', label: 'Opening Balance', hint: 'Purane software ka balance (Rs) — ledger mein OPENING entry ban jayegi. "12,500" / "Rs 12500/-" likhein; minus (-500) = shop ke haq mein advance; khali = 0' },
   { key: 'openingDate', label: 'Opening Date', hint: 'Balance kis date ka tha — YYYY-MM-DD ya DD/MM/YYYY (khali = aaj). Aging 30/60/90 isi date se hisaab lagati hai' },
   { key: 'creditLimit', label: 'Credit Limit', hint: 'Shop ki udhaar had (Rs) — khali = no limit' },
+  // Task 145: optional location columns — location import par hi LOCK ho jati hai
+  { key: 'lat', label: 'Lat', hint: 'OPTIONAL — Google Maps se decimal (28.4212). Dono (Lat+Lng) khali = no pin, booker check-in se auto lagega. Ghalat/ulta pair wali row SKIP hogi' },
+  { key: 'lng', label: 'Lng', hint: 'OPTIONAL — Google Maps se decimal (70.2985). Lat ke sath dono likhein — location save hote hi LOCK ho jayegi (sirf admin Aaj ki Coverage se update kar sakta hai)' },
 ]
 
 export const OUTLET_SAMPLE_ROWS = [
-  ['Barkat Kiryana Store', 'Haji Aslam', '0300-1234567', 'Shalimar Colony, Shop 4', 'Multan', 'KIRYANA', '7', '', '31301-0409967-1', 'NON_FILER', 'MON,WED,SAT', '', '12,500', '01/06/2025', '50000'],
-  ['Al-Karam Super Mart', 'Nadeem Ahmed', '0321-9876543', 'Main Boulevard, Gulberg', 'Lahore', 'SUPERMARKET', '15', '1234567-8', '', 'FILER', 'TUE,FRI', '', '0', '', '200000'],
-  ['Madina Wholesale', 'Sheikh Imran', '0345-1122334', 'Sabzi Mandi Road', 'Faisalabad', 'WHOLESALE', '21', '', '', '', '', '', '45000', '2025-03-15', ''],
+  ['Barkat Kiryana Store', 'Haji Aslam', '0300-1234567', 'Shalimar Colony, Shop 4', 'Multan', 'KIRYANA', '7', '', '31301-0409967-1', 'NON_FILER', 'MON,WED,SAT', '', '12,500', '01/06/2025', '50000', '30.1575', '71.4324'],
+  ['Al-Karam Super Mart', 'Nadeem Ahmed', '0321-9876543', 'Main Boulevard, Gulberg', 'Lahore', 'SUPERMARKET', '15', '1234567-8', '', 'FILER', 'TUE,FRI', '', '0', '', '200000', '31.5204', '74.3587'],
+  ['Madina Wholesale', 'Sheikh Imran', '0345-1122334', 'Sabzi Mandi Road', 'Faisalabad', 'WHOLESALE', '21', '', '', '', '', '', '45000', '2025-03-15', '', '', ''],
 ]
 
 // Task 103-c — UPDATE import: mojooda shops par NTN/CNIC/Owner/Phone update
@@ -330,6 +333,9 @@ function parseOutletRow(r: Record<string, string>): ParseOutcome<Record<string, 
   if (!od.ok) return { ok: false, error: `Opening Date: ${od.reason}` }
   const cl = parseAmountCell(r.creditLimit)
   if (!cl.ok) return { ok: false, error: `Credit Limit: ${cl.reason}` }
+  // Task 145: optional Lat/Lng — preview par hi pakdein (server bhi skip karta hai)
+  const coords = parseCoordPair(r.lat, r.lng)
+  if (!coords.ok) return { ok: false, error: `Location: ${coords.reason}` }
   return { ok: true, value: r }
 }
 
@@ -362,6 +368,9 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
 }) {
   const user = useDMS((s) => s.user)
   const editing = !!outlet
+  // Task 145: LOCATION LOCK — location wali (edit) shop ka pin fix hai; capture sirf
+  // no-GPS shops par. Update ka single rasta Aaj ki Coverage (booker ki order GPS) hai.
+  const locLocked = editing && !!outlet && outlet.lat != null && outlet.lng != null
   const [form, setForm] = useState({ name: '', ownerName: '', phone: '', address: '', city: 'Lahore', channel: 'KIRYANA', creditDays: '7', creditLimit: '0', ntn: '', cnic: '', filerStatus: 'NON_FILER', visitDays: [] as string[], salesmanId: '' })
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null)
   const [gettingLoc, setGettingLoc] = useState(false)
@@ -426,7 +435,7 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
           body: JSON.stringify({ ...form, creditDays: Number(form.creditDays), creditLimit: Number(form.creditLimit) || 0, ntn: form.ntn.trim() || null, cnic: form.cnic.trim() || null, visitDays, salesmanId: form.salesmanId || null, lat: coords?.lat, lng: coords?.lng }),
         })
         const assigned = salesmen.find((s) => s.id === form.salesmanId)
-        toast({ title: 'Outlet Updated ✓', description: `${form.name} — booker: ${assigned?.name ?? 'unassigned'}, visit days: ${form.visitDays.length ? form.visitDays.join(', ') : 'Roz'} save ho gaya${coords ? ', GPS location saved' : ''}` })
+        toast({ title: 'Outlet Updated ✓', description: `${form.name} — booker: ${assigned?.name ?? 'unassigned'}, visit days: ${form.visitDays.length ? form.visitDays.join(', ') : 'Roz'} save ho gaya${locLocked ? ', location LOCKED (update sirf Aaj ki Coverage se)' : coords ? ', GPS location saved' : ''}` })
       } else {
         await api('/api/outlets', {
           method: 'POST',
@@ -541,18 +550,32 @@ function OutletFormDialog({ open, onOpenChange, onCreated, onSaved, outlet }: {
             </p>
           </div>
           {/* Task 143-d: GPS block ab EDIT mode mein bhi — pehle sirf naye outlets par tha,
-              isliye purani shops ki location kabhi add nahi ho sakti thi (user complaint) */}
-          <div className="rounded-lg border border-dashed border-emerald-300 bg-emerald-50/40 p-3">
+              isliye purani shops ki location kabhi add nahi ho sakti thi (user complaint).
+              Task 145: LOCATION LOCK — pin wali shop ka Capture BAND; sirf No-GPS shop par capture. */}
+          <div className={`rounded-lg border border-dashed p-3 ${locLocked ? 'border-slate-300 bg-slate-50/60' : 'border-emerald-300 bg-emerald-50/40'}`}>
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-slate-700 flex items-center gap-1"><MapPin className="h-4 w-4 text-emerald-600" /> Geo-tagging</p>
-                <p className="text-xs text-slate-500">{coords ? <span className="font-semibold text-emerald-700">Captured: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}</span> : 'Outlet ki GPS location capture karein'}</p>
+                <p className="text-sm font-medium text-slate-700 flex items-center gap-1">
+                  {locLocked ? <Lock className="h-4 w-4 text-slate-500" /> : <MapPin className="h-4 w-4 text-emerald-600" />} Geo-tagging
+                </p>
+                <p className="text-xs text-slate-500">
+                  {coords ? <span className="font-semibold text-emerald-700">Captured: {coords.lat.toFixed(5)}, {coords.lng.toFixed(5)}</span> : 'Outlet ki GPS location capture karein'}
+                </p>
               </div>
-              <Button size="sm" variant="outline" onClick={captureGPS} disabled={gettingLoc} className="border-emerald-300 text-emerald-700">
-                {gettingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 mr-1" />} {coords ? 'Re-capture' : 'Capture'}
-              </Button>
+              {!locLocked && (
+                <Button size="sm" variant="outline" onClick={captureGPS} disabled={gettingLoc} className="border-emerald-300 text-emerald-700">
+                  {gettingLoc ? <Loader2 className="h-4 w-4 animate-spin" /> : <MapPin className="h-4 w-4 mr-1" />} {coords ? 'Re-capture' : 'Capture'}
+                </Button>
+              )}
             </div>
-            <p className="text-[10px] text-slate-400 mt-1.5">Dukaan par khade ho kar Capture dabayein — ye location Visit Map par pin banegi</p>
+            {locLocked ? (
+              <p className="text-[10px] text-slate-500 mt-1.5 flex items-start gap-1">
+                <Lock className="h-3 w-3 shrink-0 mt-0.5 text-slate-400" />
+                <span>Location <b>LOCKED</b> hai — koi dobara change nahi kar sakta. Agar dukaan ki jagah change ho gayi ya pin ghalat hai, to <b>Aaj ki Coverage</b> page se booker ki order GPS par admin update karega.</span>
+              </p>
+            ) : (
+              <p className="text-[10px] text-slate-400 mt-1.5">Dukaan par khade ho kar Capture dabayein — ye location Visit Map par pin banegi. Pehli dafa save hote hi location LOCK ho jayegi.</p>
+            )}
           </div>
         </div>
         <DialogFooter>
