@@ -26,7 +26,10 @@ export async function GET(req: Request) {
       include: {
         distributor: { select: { businessName: true } },
         salesman: { select: { id: true, name: true } },
-        orders: { select: { total: true } },
+        // Task 149: sale = sirf SETTLED bills (DELIVERED / PARTIALLY_DELIVERED) —
+        // CANCELLED to kabhi the hi nahi, aur CONFIRMED/PROCESSING (booked/van-out par
+        // settle nahi hue) bhi count nahi honge (user: "sirf wohi show ho jo settle ho jay")
+        orders: { where: { status: { in: ['DELIVERED', 'PARTIALLY_DELIVERED'] } }, select: { total: true } },
       },
       orderBy: { name: 'asc' },
     })

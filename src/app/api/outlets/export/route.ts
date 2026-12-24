@@ -56,7 +56,9 @@ export async function GET(req: Request) {
       include: {
         distributor: { select: { businessName: true } },
         salesman: { select: { name: true } },
-        orders: { select: { total: true } },
+        // Task 149: sale = sirf SETTLED bills (DELIVERED / PARTIALLY_DELIVERED) —
+        // CANCELLED aur abhi unsettled (CONFIRMED/PROCESSING) bills count nahi
+        orders: { where: { status: { in: ['DELIVERED', 'PARTIALLY_DELIVERED'] } }, select: { total: true } },
       },
       orderBy: { code: 'asc' },
     })
@@ -65,7 +67,7 @@ export async function GET(req: Request) {
       'Shop Code', 'Code4', 'Shop Name', 'Owner Name', 'Phone', 'Address', 'City', 'Channel',
       'GPS Lat', 'GPS Lng', 'GPS Set', 'Credit Days', 'Credit Limit (Rs)', 'Balance / Udhaar (Rs)', 'Advance (Rs)',
       'NTN', 'CNIC', 'Filer Status', 'Visit Days', 'Active', 'Approval Status', 'Tagged By (Booker)',
-      'Orderbooker', 'Distributor', 'Total Orders', 'Total Order Value (Rs)', 'Registered On',
+      'Orderbooker', 'Distributor', 'Settled Orders', 'Settled Sale Value (Rs)', 'Registered On',
     ]
 
     const rows = outlets.map((o) => {
