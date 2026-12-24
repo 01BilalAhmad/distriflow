@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -15,7 +14,7 @@ import { api, fmtPKR } from '@/lib/dms-api'
 import type { OutletDTO, SalesmanPerfDTO, ShopCategoryDTO } from '@/lib/dms-types'
 import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
 import { parseAmountCell, parseCoordPair, parseDateCell } from '@/lib/dms-outlet-import'
-import { Plus, Search, MapPin, Loader2, Phone, Store, Pencil, Settings2, FileText, CalendarDays, Upload, Download, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
+import { Plus, Search, MapPin, Loader2, Pencil, Settings2, CalendarDays, Upload, Download, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export const DAY_LIST = [
@@ -209,80 +208,97 @@ export function OutletsView() {
       </div>
 
       {loading ? (
-        <div className="grid flex-1 content-start gap-3 overflow-y-auto sm:grid-cols-2 xl:grid-cols-3">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)}</div>
+        <div className="flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white">{[...Array(8)].map((_, i) => <Skeleton key={i} className="h-11 rounded-none border-b border-slate-100" />)}</div>
       ) : (
-        <div className="grid flex-1 content-start gap-3 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((o) => (
-            <Card key={o.id} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
-              <CardContent className="p-3.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-slate-900 truncate">{o.name}</p>
-                    <p className="text-xs text-slate-400 font-mono">
-                      {o.code4 ? <span className="font-bold text-slate-600">{o.code4}</span> : <span className="text-slate-300">code4 pending</span>} • {o.code}
+        <div className="flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200 bg-white">
+          {/* Task 147: cards -> COMPACT TABLE (user: "card main na show krwao, column wise show krwao ta k space kam ly") */}
+          <table className="w-full min-w-[720px] md:min-w-[1150px] text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+              <tr className="text-[10px] uppercase tracking-wide text-slate-400">
+                <th className="px-2 py-2 text-left font-semibold">Code</th>
+                <th className="px-2 py-2 text-left font-semibold">Shop</th>
+                <th className="px-2 py-2 text-left font-semibold hidden md:table-cell">Owner / Phone</th>
+                <th className="px-2 py-2 text-left font-semibold hidden xl:table-cell">Address</th>
+                <th className="px-2 py-2 text-left font-semibold hidden xl:table-cell">NTN / CNIC</th>
+                <th className="px-2 py-2 text-left font-semibold hidden xl:table-cell">Visit</th>
+                <th className="px-2 py-2 text-left font-semibold">Filer</th>
+                <th className="px-2 py-2 text-left font-semibold hidden md:table-cell">Booker</th>
+                <th className="px-2 py-2 text-left font-semibold hidden md:table-cell">Credit</th>
+                <th className="px-2 py-2 text-right font-semibold">Udhaar</th>
+                <th className="px-2 py-2 text-right font-semibold">Orders</th>
+                <th className="px-2 py-2" aria-label="actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((o) => (
+                <tr key={o.id} className="border-t border-slate-100 hover:bg-emerald-50/40 transition-colors">
+                  <td className="px-2 py-1.5 font-mono text-[11px] font-bold text-slate-600">{o.code4 ?? '—'}</td>
+                  <td className="px-2 py-1.5">
+                    <p className="font-semibold text-slate-900 truncate max-w-[190px]">{o.name}</p>
+                    <p className="flex items-center gap-1 text-[10px] text-slate-400">
+                      <span className="font-mono">{o.code}</span>
+                      <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 text-[9px] px-1 py-0">{o.channel}</Badge>
+                      {/* Task 143-d: GPS badge — kaunsi shop map par dikhegi ek nazar mein */}
+                      {o.lat != null && o.lng != null ? (
+                        <Badge variant="outline" className="border-indigo-200 text-indigo-700 bg-indigo-50 text-[9px] px-1 py-0">GPS ✓</Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-slate-200 text-slate-400 bg-slate-50 text-[9px] px-1 py-0">No GPS</Badge>
+                      )}
                     </p>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge variant="outline" className="border-emerald-200 text-emerald-700 bg-emerald-50 text-[10px]">{o.channel}</Badge>
+                  </td>
+                  <td className="px-2 py-1.5 hidden md:table-cell">
+                    <p className="text-slate-600 truncate max-w-[120px]">{o.ownerName ?? '—'}</p>
+                    <p className="text-slate-400 font-mono text-[10px]">{o.phone ?? '—'}</p>
+                  </td>
+                  <td className="px-2 py-1.5 hidden xl:table-cell text-slate-500 truncate max-w-[150px]" title={o.address ?? ''}>{o.address ?? '—'}</td>
+                  <td className="px-2 py-1.5 hidden xl:table-cell font-mono text-[10px] text-slate-500">
+                    <p className="truncate max-w-[130px]">{o.ntn ?? '—'}</p>
+                    <p className="truncate max-w-[130px]">{o.cnic ?? '—'}</p>
+                  </td>
+                  <td className="px-2 py-1.5 hidden xl:table-cell text-slate-500 text-[11px] whitespace-nowrap">{o.visitDays ? o.visitDays.split(',').map((d) => DAY_LABELS[d.trim()] ?? d.trim()).join(', ') : 'Roz'}</td>
+                  <td className="px-2 py-1.5">
                     {o.filerStatus === 'FILER' ? (
-                      <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50 text-[10px]">FILER 0.5%</Badge>
+                      <Badge variant="outline" className="border-blue-200 text-blue-700 bg-blue-50 text-[9px] px-1 py-0">FILER 0.5%</Badge>
                     ) : (
-                      <Badge variant="outline" className="border-amber-200 text-amber-700 bg-amber-50 text-[10px]">NON-FILER 2.5%</Badge>
+                      <Badge variant="outline" className="border-amber-200 text-amber-700 bg-amber-50 text-[9px] px-1 py-0">NON-FILER 2.5%</Badge>
                     )}
-                    {/* Task 143-d: GPS badge — kaunsi shop map par dikhegi ek nazar mein */}
-                    {o.lat != null && o.lng != null ? (
-                      <Badge variant="outline" className="border-indigo-200 text-indigo-700 bg-indigo-50 text-[10px]">GPS ✓</Badge>
-                    ) : (
-                      <Badge variant="outline" className="border-slate-200 text-slate-400 bg-slate-50 text-[10px]">No GPS</Badge>
-                    )}
-                  </div>
-                </div>
-                <div className="mt-2 space-y-1 text-xs text-slate-500">
-                  <p className="flex items-center gap-1.5 truncate"><Store className="h-3 w-3 shrink-0" /> Owner: {o.ownerName ?? '—'}</p>
-                  <p className="flex items-center gap-1.5 truncate"><Phone className="h-3 w-3 shrink-0" /> {o.phone ?? '—'}</p>
-                  <p className="flex items-center gap-1.5 truncate"><MapPin className="h-3 w-3 shrink-0 text-emerald-600" /> {o.address ?? '—'}</p>
-                  <p className="flex items-center gap-1.5 truncate"><FileText className="h-3 w-3 shrink-0 text-slate-400" /> NTN: <span className="font-mono text-slate-600">{o.ntn ?? '—'}</span><span className="text-slate-300">|</span> CNIC: <span className="font-mono text-slate-600">{o.cnic ?? '—'}</span></p>
-                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                    <span className="flex items-center gap-1 text-slate-400"><CalendarDays className="h-3 w-3 text-violet-500 shrink-0" /> Visit:</span>
-                    <VisitDayChips visitDays={o.visitDays} compact />
-                  </div>
-                </div>
-                <div className="mt-2.5 pt-2 border-t flex items-center justify-between text-xs">
-                  <div>
-                    <p className="text-slate-400">Booker: {o.salesmanName
-                      ? <span className="text-emerald-700 font-medium">{o.salesmanName}</span>
-                      : <span className="text-amber-600 font-medium">assign nahi ⚠</span>}</p>
-                    <p className="text-slate-400">Credit: <span className="text-slate-600 font-medium">{o.creditDays} days</span></p>
-                    {/* Task 98: running udhaar (postLedgerEntry maintained) + limit badge */}
-                    <p className="text-slate-400">Udhaar: <span className={`font-bold ${(o as unknown as { balance?: number }).balance && (o as unknown as { balance?: number }).balance! > 0 ? 'text-red-600' : 'text-slate-600'}`}>{fmtPKR((o as unknown as { balance?: number }).balance ?? 0)}</span>
-                      {(o as unknown as { creditLimit?: number }).creditLimit ? <span className="text-slate-400 font-medium"> / {fmtPKR((o as unknown as { creditLimit?: number }).creditLimit!)}</span> : null}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="text-right">
-                      <p className="font-bold text-emerald-700">{fmtPKR(o.totalValue)}</p>
-                      <p className="text-slate-400">{o.totalOrders} orders</p>
-                    </div>
+                  </td>
+                  <td className="px-2 py-1.5 hidden md:table-cell">
+                    {o.salesmanName
+                      ? <span className="text-emerald-700 font-medium whitespace-nowrap">{o.salesmanName}</span>
+                      : <span className="text-amber-600 font-medium whitespace-nowrap">assign nahi ⚠</span>}
+                  </td>
+                  <td className="px-2 py-1.5 hidden md:table-cell text-slate-600 whitespace-nowrap">{o.creditDays} din</td>
+                  {/* Task 98: running udhaar (postLedgerEntry maintained) + limit badge */}
+                  <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                    <span className={`font-bold ${(o as unknown as { balance?: number }).balance && (o as unknown as { balance?: number }).balance! > 0 ? 'text-red-600' : 'text-slate-600'}`}>{fmtPKR((o as unknown as { balance?: number }).balance ?? 0)}</span>
+                    {(o as unknown as { creditLimit?: number }).creditLimit ? <p className="text-[10px] text-slate-400">/ {fmtPKR((o as unknown as { creditLimit?: number }).creditLimit!)}</p> : null}
+                  </td>
+                  <td className="px-2 py-1.5 text-right whitespace-nowrap">
+                    <p className="font-bold text-emerald-700">{fmtPKR(o.totalValue)}</p>
+                    <p className="text-[10px] text-slate-400">{o.totalOrders} orders</p>
+                  </td>
+                  <td className="px-2 py-1.5">
                     {user?.role !== 'SALESMAN' && (
-                      <div className="flex items-center gap-1">
-                        <Button size="sm" variant="outline" className="h-8 border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[11px] px-2"
+                      <div className="flex items-center justify-end gap-1">
+                        <Button size="sm" variant="outline" className="h-7 border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[10px] px-1.5"
                           title="Is shop ka order book karein — New Order dialog isi shop ke sath khulega"
                           onClick={() => bookOrderFor(o.id)}>
-                          <ShoppingCart className="h-3.5 w-3.5 mr-1" /> Order Book
+                          <ShoppingCart className="h-3 w-3 mr-0.5" /> Order
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-emerald-600" title="Edit outlet / tax status"
+                        <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-slate-400 hover:text-emerald-600" title="Edit outlet / tax status"
                           onClick={() => { setEditOutlet(o); setFormOpen(true) }}>
-                          <Pencil className="h-4 w-4" />
+                          <Pencil className="h-3.5 w-3.5" />
                         </Button>
                       </div>
                     )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
           {filtered.length === 0 && (
-            <div className="col-span-full py-10 text-center text-sm text-slate-400">Koi outlet nahi mila</div>
+            <div className="py-10 text-center text-sm text-slate-400">Koi outlet nahi mila</div>
           )}
         </div>
       )}
