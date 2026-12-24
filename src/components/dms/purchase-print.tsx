@@ -18,6 +18,10 @@ import type { PurchaseInvoiceDTO } from '@/lib/dms-types'
 const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmtI = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 })
 const fmtCell = (v: number, dec: 0 | 2) => (dec === 2 && Math.abs(v) >= 100_000 ? fmtI(v) : dec === 2 ? fmt2(v) : fmtI(v))
+// Task 150: mixed purchase (Ctn+Box+Pcs) par CTN column = units / unitsPerCarton (fractional, e.g. 5.625)
+const ctnOf = (it: { units: number; unitsPerCarton: number; cartons: number }) =>
+  it.unitsPerCarton ? Math.round((it.units / it.unitsPerCarton) * 1000) / 1000 : it.cartons
+const fmtCtn = (n: number) => (Number.isInteger(n) ? fmtI(n) : String(Math.round(n * 1000) / 1000))
 const dayDate = (d: string | Date) => {
   const dt = new Date(d)
   const day = dt.toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -28,6 +32,12 @@ const dash = <td className="dash">-</td>
 const Num = ({ v, fit }: { v: number | null | undefined; fit?: number }) => {
   if (v === null || v === undefined || v === 0) return dash
   const s = fmtI(v)
+  return <td className="num" style={fit && s.length > fit ? { fontSize: 7.4 } : undefined}>{s}</td>
+}
+// Task 150: CTN cell — fractional ctn-equivalent support (5 ctn 2 box 3 pcs -> "5.625")
+const NumC = ({ v, fit }: { v: number | null | undefined; fit?: number }) => {
+  if (v === null || v === undefined || v === 0) return dash
+  const s = fmtCtn(v)
   return <td className="num" style={fit && s.length > fit ? { fontSize: 7.4 } : undefined}>{s}</td>
 }
 const M = ({ v, fit }: { v: number; fit?: number }) => (
@@ -52,7 +62,7 @@ export function CblPurchaseInvoiceDoc({ inv, dist }: { inv: PurchaseInvoiceDTO; 
   const sum2 = (f: (it: PurchaseInvoiceDTO['items'][number]) => number) =>
     Math.round(inv.items.reduce((s, it) => s + f(it), 0) * 100) / 100
   const S = {
-    cartons: inv.items.reduce((s, it) => s + it.cartons, 0),
+    cartons: inv.items.reduce((s, it) => s + ctnOf(it), 0),
     units: inv.items.reduce((s, it) => s + it.units, 0),
     gross: sum2((it) => it.lineTotal),
     passOn: sum2((it) => it.discountAmt),
@@ -84,7 +94,7 @@ export function CblPurchaseInvoiceDoc({ inv, dist }: { inv: PurchaseInvoiceDTO; 
   }
   addCol([], 'Item / Product Name', undefined, 130)
   addCol([...inv.items.map((it) => it.batchNo), 'Batch'], 'Batch')
-  addCol([...inv.items.map((it) => (it.cartons ? fmtI(it.cartons) : '-')), S.cartons ? fmtI(S.cartons) : '-'], 'CTN', 'ctn')
+  addCol([...inv.items.map((it) => (it.units ? fmtCtn(ctnOf(it)) : '-')), S.cartons ? fmtCtn(S.cartons) : '-'], 'CTN', 'ctn')
   addCol([...inv.items.map((it) => fmtI(it.units)), fmtI(S.units)], 'Units', 'units')
   addCol(inv.items.map((it) => fmt2(it.purchasePrice)), 'Rate (Per CTN)', 'rate')
   addCol(inv.items.map((it) => fmtCell(it.lineTotal, 2)), 'Gross Amount', 'gross')
@@ -196,7 +206,7 @@ export function CblPurchaseInvoiceDoc({ inv, dist }: { inv: PurchaseInvoiceDTO; 
                   {it.batchNo}
                   {it.expDate ? <><br /><span style={{ fontSize: 7.2 }}>exp {dayDate(it.expDate)}</span></> : null}
                 </td>
-                <Num v={it.cartons} />
+                <NumC v={ctnOf(it)} />
                 <Num v={it.units} />
                 <M v={it.purchasePrice} fit={fitOf('rate')} />
                 <M v={it.lineTotal} fit={fitOf('gross')} />
@@ -220,7 +230,7 @@ export function CblPurchaseInvoiceDoc({ inv, dist }: { inv: PurchaseInvoiceDTO; 
             <tr style={{ fontWeight: 'bold', backgroundColor: '#f7f7f7' }}>
               <td style={{ textAlign: 'left' }}>Total — {inv.items.length} item{inv.items.length > 1 ? 's' : ''}</td>
               <td />
-              <Num v={S.cartons} />
+              <NumC v={S.cartons} />
               <Num v={S.units} />
               <td className="dash">-</td>
               <M v={S.gross} fit={fitOf('gross')} />

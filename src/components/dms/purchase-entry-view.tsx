@@ -37,8 +37,18 @@ import { ArrowLeft, Plus, X, ShieldCheck, RotateCcw, Loader2 } from 'lucide-reac
 const todayISO = () => new Date().toISOString().slice(0, 10)
 const plusYearISO = () => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10) }
 
+/** Task 150: mixed line quantity ke total units — Ctn x unitsPerCarton + Box x pcsPerBox + Pcs.
+ *  Box level sirf tab jab product ka pcsPerBox > 0 (warna Box skip — sirf Ctn + Pcs). */
+function lineUnits(it: DraftItem, p?: ProductDTO): number {
+  if (!p) return 0
+  const upc = p.unitsPerCarton || 1
+  const ppb = p.pcsPerBox && p.pcsPerBox > 0 ? p.pcsPerBox : 0
+  return Math.round((Number(it.cartons) || 0) * upc + (Number(it.boxes) || 0) * ppb + (Number(it.pcs) || 0))
+}
+
 // Task 44 draft item — poora tax chain inputs (Disc % Pass On, TO Rs, GST %, Further %)
-interface DraftItem { key: number; productId: string; cartons: string; price: string; disc: string; to: string; gst: string; fur: string; batchNo: string; expDate: string }
+// Task 150: boxes + pcs — mixed quantity (Ctn + Box + Pcs), product packing se units banta hai
+interface DraftItem { key: number; productId: string; cartons: string; boxes: string; pcs: string; price: string; disc: string; to: string; gst: string; fur: string; batchNo: string; expDate: string }
 
 interface PurchaseDraft {
   companyId: string
@@ -59,6 +69,8 @@ function newDraftItem(p?: ProductDTO): DraftItem {
     key: draftKeySeq++,
     productId: p?.id ?? '',
     cartons: '',
+    boxes: '',
+    pcs: '',
     price: p?.purchasePrice ? String(p.purchasePrice) : '',
     disc: '',
     to: '',
@@ -77,7 +89,7 @@ function draftHasData(d: PurchaseDraft): boolean {
   if (d.discMode && d.discMode !== 'pct') return true
   if (d.advTaxPct && d.advTaxPct !== '0.5') return true
   return (d.items ?? []).some((it) =>
-    it.productId !== '' || Number(it.cartons) > 0 || Number(it.price) > 0 ||
+    it.productId !== '' || Number(it.cartons) > 0 || Number(it.boxes) > 0 || Number(it.pcs) > 0 || Number(it.price) > 0 ||
     Number(it.disc) > 0 || Number(it.to) > 0 || Number(it.fur) > 0,
   )
 }
@@ -144,7 +156,7 @@ export function PurchaseEntryView() {
           setNotes(d.notes ?? '')
           setItems((d.items ?? []).length > 0 ? d.items : [newDraftItem()])
           setRestoredAt(d.savedAt ?? null)
-          const filled = (d.items ?? []).filter((it) => it.productId && Number(it.cartons) > 0).length
+          const filled = (d.items ?? []).filter((it) => it.productId && (Number(it.cartons) > 0 || Number(it.boxes) > 0 || Number(it.pcs) > 0)).length
           toast({
             title: 'Adhoora draft wapas load ho gaya ✓',
             description: `Aap ka kaam mehfooz tha${filled > 0 ? ` — ${filled} items ready` : ''}. Ghabrao nahi, jahan chhora tha wahin se jari rakhein.`,
@@ -199,13 +211,16 @@ export function PurchaseEntryView() {
 
   // ---------- Task 44 calc chain — Task 108 se SHARED pure helper (preview == booked bill) ----------
   const itemCalc = useMemo(() => items.map((it) => {
-    const gross = Math.round((Number(it.cartons) || 0) * (Number(it.price) || 0) * 100) / 100
+    // Task 150: mixed quantity (Ctn+Box+Pcs) — units + carton-equivalent basis (sirf Ctn wali line par pehle jaisa EXACT)
+    const p = companyProducts.find((x) => x.id === it.productId)
+    const upc = p?.unitsPerCarton || 1
+    const units = lineUnits(it, p)
+    const gross = Math.round((units / upc) * (Number(it.price) || 0) * 100) / 100
     const pct = Math.min(100, Math.max(0, Number(it.disc) || 0))
     const discRs = Math.round(gross * pct) / 100
-    // Task 109: RETAIL_GST mode ka GST base = consumerPrice × cartons (retail value) —
+    // Task 109: RETAIL_GST mode ka GST base = consumerPrice × carton-equivalent (retail value) —
     // wahi value jo server POST route bhi pass karta hai (preview == booked bill)
-    const p = companyProducts.find((x) => x.id === it.productId)
-    const retailValue = Math.round((Number(p?.consumerPrice) || 0) * (Number(it.cartons) || 0) * 100) / 100
+    const retailValue = Math.round((Number(p?.consumerPrice) || 0) * (units / upc) * 100) / 100
     const t = computePurchaseLineTaxes({
       gross,
       discAmt: discRs,
@@ -216,7 +231,7 @@ export function PurchaseEntryView() {
       taxMode: companyTaxMode,
       retailValue,
     })
-    return { key: it.key, gross, pct, discRs, net: t.netAmount, gstRate: Math.min(100, Math.max(0, Number(it.gst) || 0)), salesTax: t.salesTax, furPct: t.furtherTaxPct, furTax: t.furtherTax, totalTax: t.totalTax, toRs: t.tradeOfferAmt, advTax: t.advanceTax, inclusive: t.amountInclusive, retailMissing: modeR && !(Number(p?.consumerPrice) || 0) }
+    return { key: it.key, units, gross, pct, discRs, net: t.netAmount, gstRate: Math.min(100, Math.max(0, Number(it.gst) || 0)), salesTax: t.salesTax, furPct: t.furtherTaxPct, furTax: t.furtherTax, totalTax: t.totalTax, toRs: t.tradeOfferAmt, advTax: t.advanceTax, inclusive: t.amountInclusive, retailMissing: modeR && !(Number(p?.consumerPrice) || 0) }
   }), [items, advTaxPct, companyTaxMode, modeR, companyProducts])
   const calcMap = useMemo(() => new Map(itemCalc.map((c) => [c.key, c])), [itemCalc])
   const subtotal = itemCalc.reduce((s, c) => s + c.gross, 0)
@@ -271,8 +286,8 @@ export function PurchaseEntryView() {
 
   async function save() {
     if (!companyId) { toast({ title: 'Company select karein', variant: 'destructive' }); return }
-    const cleanItems = items.filter((it) => it.productId && Number(it.cartons) > 0)
-    if (cleanItems.length === 0) { toast({ title: 'Kam az kam ek product + cartons add karein', variant: 'destructive' }); return }
+    const cleanItems = items.filter((it) => it.productId && lineUnits(it, companyProducts.find((x) => x.id === it.productId)) > 0)
+    if (cleanItems.length === 0) { toast({ title: 'Kam az kam ek product + quantity (Ctn/Box/Pcs) add karein', variant: 'destructive' }); return }
     if (cleanItems.some((it) => !(Number(it.price) > 0))) { toast({ title: 'Har item ka purchase price enter karein', variant: 'destructive' }); return }
     if (billDiscRs > afterItemDisc) { toast({ title: 'Bill discount item discounts ke baad wali value se zyada nahi ho sakta', variant: 'destructive' }); return }
     if ((Number(paidNow) || 0) > total) { toast({ title: 'Paid amount total se zyada nahi ho sakta', variant: 'destructive' }); return }
@@ -292,7 +307,9 @@ export function PurchaseEntryView() {
           notes,
           items: cleanItems.map((it) => ({
             productId: it.productId,
-            cartons: Number(it.cartons),
+            cartons: Number(it.cartons) || 0,
+            boxes: Number(it.boxes) || 0,
+            pcs: Number(it.pcs) || 0,
             purchasePrice: Number(it.price),
             discountPct: Number(it.disc) || 0,
             gstRate: it.gst === '' ? undefined : Number(it.gst),
@@ -391,9 +408,11 @@ export function PurchaseEntryView() {
           {items.length === 0 && companyId && companyProducts.length > 0 && (
             <p className="text-xs text-slate-400 text-center py-3 border border-dashed rounded-md">Add Item se product add karein</p>
           )}
-          {items.map((it, idx) => (
+          {items.map((it, idx) => {
+            const p = companyProducts.find((x) => x.id === it.productId)
+            return (
             <div key={it.key} className="relative grid grid-cols-12 gap-2 items-end rounded-lg border bg-slate-50/50 p-3 pr-9">
-              <div className="col-span-12 sm:col-span-4 space-y-0.5">
+              <div className="col-span-12 sm:col-span-3 space-y-0.5">
                 <Label className="text-[10px] text-slate-400">Product {idx + 1}</Label>
                 {/* Task 81: SEARCHABLE product picker — naam/SKU likh kar dhoond ke add karo */}
                 <ProductCombobox
@@ -405,11 +424,22 @@ export function PurchaseEntryView() {
                   triggerClassName="h-9 w-full bg-white"
                 />
               </div>
+              {/* Task 150: Ctn + Box + Pcs mixed quantity — Box tab jab product ka packing box-level rakhta hai */}
               <div className="col-span-4 sm:col-span-2 space-y-0.5">
-                <Label className="text-[10px] text-slate-400">Cartons *</Label>
-                <Input type="number" min="1" className="h-9 bg-white" value={it.cartons} onChange={(e) => setItem(it.key, { cartons: e.target.value })} placeholder="0" />
+                <Label className="text-[10px] text-slate-400">Ctn</Label>
+                <Input type="number" min="0" className="h-9 bg-white" value={it.cartons} onChange={(e) => setItem(it.key, { cartons: e.target.value })} placeholder="0" />
               </div>
+              {p?.pcsPerBox && p.pcsPerBox > 0 ? (
+                <div className="col-span-4 sm:col-span-2 space-y-0.5">
+                  <Label className="text-[10px] text-slate-400">Box <span className="text-slate-300">({p.pcsPerBox} pcs)</span></Label>
+                  <Input type="number" min="0" className="h-9 bg-white" value={it.boxes} onChange={(e) => setItem(it.key, { boxes: e.target.value })} placeholder="0" />
+                </div>
+              ) : null}
               <div className="col-span-4 sm:col-span-2 space-y-0.5">
+                <Label className="text-[10px] text-slate-400">Pcs</Label>
+                <Input type="number" min="0" className="h-9 bg-white" value={it.pcs} onChange={(e) => setItem(it.key, { pcs: e.target.value })} placeholder="0" />
+              </div>
+              <div className="col-span-4 sm:col-span-3 space-y-0.5">
                 <Label className="text-[10px] text-slate-400">Rs/Carton *</Label>
                 <Input type="number" min="1" className="h-9 bg-white" value={it.price} onChange={(e) => setItem(it.key, { price: e.target.value })} placeholder="0" />
               </div>
@@ -424,7 +454,7 @@ export function PurchaseEntryView() {
               <button className="absolute top-1.5 right-1.5 h-6 w-6 rounded-md flex items-center justify-center text-slate-300 hover:text-red-500 hover:bg-red-50" onClick={() => setItems((arr) => arr.filter((x) => x.key !== it.key))} title="Item remove">
                 <X className="h-3.5 w-3.5" />
               </button>
-              <div className="col-span-6 sm:col-span-3 space-y-0.5">
+              <div className="col-span-6 sm:col-span-2 space-y-0.5">
                 <Label className="text-[10px] text-slate-400">Batch #</Label>
                 <Input className="h-9 bg-white" value={it.batchNo} onChange={(e) => setItem(it.key, { batchNo: e.target.value })} />
               </div>
@@ -440,7 +470,7 @@ export function PurchaseEntryView() {
                 <Label className="text-[10px] text-sky-600">Further Tax %</Label>
                 <Input type="number" min="0" max="100" step="0.01" className="h-9 bg-white" value={it.fur} onChange={(e) => setItem(it.key, { fur: e.target.value })} placeholder="0" />
               </div>
-              <div className="col-span-12 sm:col-span-3 text-right text-[11px] text-slate-500 self-end pb-1 leading-relaxed">
+              <div className="col-span-12 text-right text-[11px] text-slate-500 self-end pb-1 leading-relaxed">
                 {(() => {
                   const c = calcMap.get(it.key)
                   const p = companyProducts.find((x) => x.id === it.productId)
@@ -458,13 +488,14 @@ export function PurchaseEntryView() {
                       {c.advTax > 0 && <span>Adv 236H Rs {fmtNum(c.advTax)} • </span>}
                       <span className="font-semibold text-red-600">Incl Rs {fmtNum(c.inclusive)}</span>
                       {c.retailMissing && <span className="font-semibold text-red-500"> • Retail price missing — set Consumer Price on Products page</span>}
-                      {p ? <span className="text-slate-400"> • {fmtNum((Number(it.cartons) || 0) * p.unitsPerCarton)} units</span> : null}
+                      {c.units > 0 ? <span className="text-slate-400"> • <span className="font-semibold text-indigo-600">{fmtNum(c.units)}</span> units{p && c.units % (p.unitsPerCarton || 1) !== 0 ? <span className="text-slate-300"> ({fmtNum(Math.round((c.units / (p.unitsPerCarton || 1)) * 1000) / 1000)} ctn)</span> : null}</span> : null}
                     </>
                   )
                 })()}
               </div>
             </div>
-          ))}
+            )
+          })}
         </CardContent></Card>
 
         {/* totals — Task 44 formula */}

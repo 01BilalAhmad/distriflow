@@ -103,6 +103,10 @@ export async function GET(req: Request) {
 interface ItemBody {
   productId?: string
   cartons?: number
+  /** Task 150: loose boxes (product ka box-level — pcsPerBox se units banta hai) */
+  boxes?: number
+  /** Task 150: loose pieces */
+  pcs?: number
   purchasePrice?: number
   batchNo?: string
   expDate?: string | null
@@ -174,18 +178,24 @@ export async function POST(req: Request) {
     const advPct = Math.min(100, Math.max(0, Number(b.advanceTaxPct ?? 0.5)))
     for (const it of b.items) {
       const p = it.productId ? pMap.get(it.productId) : undefined
-      const cartons = Math.floor(Number(it.cartons ?? 0))
-      const price = Number(it.purchasePrice ?? 0)
       if (!p) return jsonError('Product invalid hai')
-      if (cartons <= 0) return jsonError(`${p.name}: cartons 0 se zyada hone chahiye`)
+      // Task 150: mixed quantity — Ctn (poore cartons) + Box (loose boxes) + Pcs (loose pieces)
+      const cartons = Math.max(0, Math.floor(Number(it.cartons ?? 0)))
+      const boxes = Math.max(0, Math.floor(Number(it.boxes ?? 0)))
+      const pcs = Math.max(0, Math.floor(Number(it.pcs ?? 0)))
+      const price = Number(it.purchasePrice ?? 0)
       if (price <= 0) return jsonError(`${p.name}: purchase price enter karein`)
       if (p.companyId && p.companyId !== b.companyId) return jsonError(`${p.name} is company ka product nahi hai`)
       const upc = p.unitsPerCarton || 1
-      const units = cartons * upc
+      const ppb = p.pcsPerBox && p.pcsPerBox > 0 ? p.pcsPerBox : 0
+      // units = stock quantity — Ctn x UPC + Box x PcsPerBox + Pcs (box-level na ho to Box = 0)
+      const units = cartons * upc + boxes * ppb + pcs
+      if (units <= 0) return jsonError(`${p.name}: quantity enter karein — Ctn/Box/Pcs`)
       itemIdx++
       // ---- Task 44: REAL INVOICE CALC CHAIN (har step save hota hai, kuch bhi hardcoded nahi) ----
-      // 1) Gross = Trade Price x Qty
-      const gross = Math.round(cartons * price * 100) / 100
+      // 1) Gross = carton-equivalent (units/upc) x Trade Price per carton
+      //    (sirf Ctn wali line par bilkul pehle jaisa; Box/Pcs milen to proportional)
+      const gross = Math.round((units / upc) * price * 100) / 100
       // 2) Pass On discount (% ya flat — UI se)
       const discPct = Math.min(100, Math.max(0, Number(it.discountPct ?? 0) || 0))
       const discAmt = Math.round(gross * discPct) / 100
@@ -206,8 +216,9 @@ export async function POST(req: Request) {
         tradeOfferRequest: Number(it.tradeOfferAmt ?? 0) || 0,
         advanceTaxPct: advPct,
         taxMode: companyTaxMode,
-        // Task 109: line ka RETAIL value — consumerPrice (retail/pc) × cartons (Cadbury mode ka GST base)
-        retailValue: Math.round((Number(p.consumerPrice) || 0) * cartons * 100) / 100,
+        // Task 109: line ka RETAIL value — consumerPrice (retail/pc) x carton-equivalent (Cadbury mode ka GST base;
+        //   Task 150: Box/Pcs wali mixed line par bhi poore units ka retail count ho)
+        retailValue: Math.round((Number(p.consumerPrice) || 0) * (units / upc) * 100) / 100,
       })
       clean.push({
         productId: p.id,
@@ -349,7 +360,7 @@ export async function POST(req: Request) {
           distributorId: tenantId,
           date: b.date ? new Date(b.date) : new Date(),
           type: 'PURCHASE',
-          description: `Stock purchase — ${clean.length} item${clean.length > 1 ? 's' : ''}, ${clean.reduce((s, i) => s + i.cartons, 0)} cartons${discount > 0 ? `, discount ${billPct > 0 ? `${billPct}%` : fmtRs(discount)}` : ''}${taxTotal > 0 ? `, GST ${fmtRs(taxTotal)}` : ''}${advanceTaxTotal > 0 ? `, Adv 236H ${fmtRs(advanceTaxTotal)}` : ''}`,
+          description: `Stock purchase — ${clean.length} item${clean.length > 1 ? 's' : ''}, ${clean.reduce((s, i) => s + i.cartons, 0)} ctn / ${clean.reduce((s, i) => s + i.units, 0)} units${discount > 0 ? `, discount ${billPct > 0 ? `${billPct}%` : fmtRs(discount)}` : ''}${taxTotal > 0 ? `, GST ${fmtRs(taxTotal)}` : ''}${advanceTaxTotal > 0 ? `, Adv 236H ${fmtRs(advanceTaxTotal)}` : ''}`,
           refNo: invoiceNo,
           invoiceId: inv.id,
           credit: total,
