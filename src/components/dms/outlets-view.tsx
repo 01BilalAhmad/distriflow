@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -14,7 +13,7 @@ import { api, fmtPKR } from '@/lib/dms-api'
 import type { OutletDTO, SalesmanPerfDTO, ShopCategoryDTO } from '@/lib/dms-types'
 import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
 import { parseAmountCell, parseCoordPair, parseDateCell } from '@/lib/dms-outlet-import'
-import { Plus, Search, MapPin, Loader2, Pencil, Settings2, CalendarDays, Upload, Download, ShoppingCart, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
+import { Plus, Search, MapPin, Loader2, Pencil, Settings2, CalendarDays, Upload, Download, UserCheck, Tags, Check, X, Trash2, UserCog, Lock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export const DAY_LIST = [
@@ -90,8 +89,6 @@ export const OUTLET_UPDATE_SAMPLE_ROWS = [
 
 export function OutletsView() {
   const user = useDMS((s) => s.user)
-  const setFocusOrderOutlet = useDMS((s) => s.setFocusOrderOutlet)
-  const router = useRouter()
   const [outlets, setOutlets] = useState<OutletDTO[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -107,13 +104,6 @@ export function OutletsView() {
   // Task 92: per-tenant shop categories — manager dialog + form selects isi list se
   const [shopCats, setShopCats] = useState<ShopCategoryDTO[]>([])
   const [catsOpen, setCatsOpen] = useState(false)
-
-  // Task 67: is shop ka foran order book karo — /orders/new full-page form isi shop ke
-  // sath prefill hota hai (Task 31: dialog ki jagah ab poora page)
-  function bookOrderFor(outletId: string) {
-    setFocusOrderOutlet(outletId)
-    router.push('/orders/new')
-  }
 
   async function load() {
     if (!user) return
@@ -225,7 +215,6 @@ export function OutletsView() {
                 <th className="px-2 py-2 text-left font-semibold hidden md:table-cell">Booker</th>
                 <th className="px-2 py-2 text-left font-semibold hidden md:table-cell">Credit</th>
                 <th className="px-2 py-2 text-right font-semibold">Udhaar</th>
-                <th className="px-2 py-2 text-right font-semibold">Orders</th>
                 <th className="px-2 py-2" aria-label="actions" />
               </tr>
             </thead>
@@ -274,18 +263,9 @@ export function OutletsView() {
                     <span className={`font-bold ${(o as unknown as { balance?: number }).balance && (o as unknown as { balance?: number }).balance! > 0 ? 'text-red-600' : 'text-slate-600'}`}>{fmtPKR((o as unknown as { balance?: number }).balance ?? 0)}</span>
                     {(o as unknown as { creditLimit?: number }).creditLimit ? <p className="text-[10px] text-slate-400">/ {fmtPKR((o as unknown as { creditLimit?: number }).creditLimit!)}</p> : null}
                   </td>
-                  <td className="px-2 py-1.5 text-right whitespace-nowrap">
-                    <p className="font-bold text-emerald-700">{fmtPKR(o.totalValue)}</p>
-                    <p className="text-[10px] text-slate-400">{o.totalOrders} orders</p>
-                  </td>
                   <td className="px-2 py-1.5">
                     {user?.role !== 'SALESMAN' && (
-                      <div className="flex items-center justify-end gap-1">
-                        <Button size="sm" variant="outline" className="h-7 border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-[10px] px-1.5"
-                          title="Is shop ka order book karein — New Order dialog isi shop ke sath khulega"
-                          onClick={() => bookOrderFor(o.id)}>
-                          <ShoppingCart className="h-3 w-3 mr-0.5" /> Order
-                        </Button>
+                      <div className="flex items-center justify-end">
                         <Button size="sm" variant="ghost" className="h-7 w-7 p-0 text-slate-400 hover:text-emerald-600" title="Edit outlet / tax status"
                           onClick={() => { setEditOutlet(o); setFormOpen(true) }}>
                           <Pencil className="h-3.5 w-3.5" />
