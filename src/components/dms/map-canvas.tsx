@@ -26,6 +26,15 @@ export interface MapPoint {
   checkInAt: string | null
   sequence: number
   salesmanName: string
+  // Task 144 — Shops Map: booker-wise color (nahi diya to default grey/status color)
+  color?: string
+}
+
+/** Task 144 — Shops Map side-list click par map us pin par fly karta hai (ts = re-trigger key) */
+export interface MapFocus {
+  lat: number
+  lng: number
+  ts: number
 }
 
 export interface MapRoute {
@@ -68,6 +77,15 @@ function FitBounds({ points }: { points: MapPoint[] }) {
   return null
 }
 
+/** Task 144 — side-list click se flyTo (Shops Map). focus.ts change hone par dobara chalta hai. */
+function FocusHandler({ focus }: { focus: MapFocus | null }) {
+  const map = useMap()
+  useEffect(() => {
+    if (focus) map.flyTo([focus.lat, focus.lng], 16, { duration: 0.8 })
+  }, [map, focus])
+  return null
+}
+
 function fmtTime(iso: string | null): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -75,7 +93,7 @@ function fmtTime(iso: string | null): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapRoute[] }) {
+export function MapCanvas({ points, routes, focus }: { points: MapPoint[]; routes: MapRoute[]; focus?: MapFocus | null }) {
   // Task 143-e: render order — shops (sab se neeche) → outlet pins → GPS dots (sab se upar)
   const shopPoints = points.filter((p) => p.kind === 'shop')
   const outletPoints = points.filter((p) => p.kind !== 'gps' && p.kind !== 'shop')
@@ -93,6 +111,7 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <FitBounds points={points} />
+      <FocusHandler focus={focus ?? null} />
 
       {routes.map((r, i) => (
         <Polyline
@@ -104,23 +123,25 @@ export function MapCanvas({ points, routes }: { points: MapPoint[]; routes: MapR
 
       {/* Task 143-e — SAARI SHOPS LAYER: GPS-wali har shop ka chhota grey dot, hamesha on.
           Pehle map sirf aaj ke PJP plans par depend karta tha — plan na ho to khali lagta tha.
-          Ab shops hamesha nazar aati hain (tooltip: naam/code); visits un par colored pins ban kar aate hain. */}
+          Ab shops hamesha nazar aati hain (tooltip: naam/code); visits un par colored pins ban kar aate hain.
+          Task 144 — Shops Map isi layer ko booker-color + baray radius ke sath reuse karta hai (p.color). */}
       {shopPoints.map((p) => (
         <CircleMarker
           key={p.id}
           center={[p.lat, p.lng]}
-          radius={4}
+          radius={p.color ? 6.5 : 4}
           pathOptions={{
             color: '#ffffff',
-            weight: 1,
-            fillColor: '#64748b',
-            fillOpacity: 0.75,
+            weight: 1.5,
+            fillColor: p.color ?? '#64748b',
+            fillOpacity: 0.85,
           }}
         >
           <Tooltip direction="top" offset={[0, -6]}>
             <div className="text-xs leading-snug">
               <div className="font-bold">{p.name}</div>
               <div className="text-slate-500">{p.code} &middot; {p.channel}</div>
+              {p.salesmanName && <div className="text-slate-500">Booker: {p.salesmanName}</div>}
               <div className="text-slate-400">Shop location (saved)</div>
             </div>
           </Tooltip>

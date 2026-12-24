@@ -30,6 +30,9 @@ export const VIEW_PATH: Record<ViewKey, string> = {
   'new-shops': '/new-shops',
   distributors: '/distributors',
   'visit-map': '/visit-map',
+  // Task 144 — Field Operations ke 2 naye map pages
+  'shops-map': '/shops-map',
+  coverage: '/coverage',
   'field-force': '/field-force',
   schemes: '/schemes',
   returns: '/returns',

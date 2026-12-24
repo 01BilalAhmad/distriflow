@@ -25,6 +25,9 @@ export type ViewKey =
   | 'new-shops'
   | 'distributors'
   | 'visit-map'
+  // Task 144 — map section ke 2 naye pages: sab shops ka map + aaj ki coverage
+  | 'shops-map'
+  | 'coverage'
   | 'field-force'
   | 'schemes'
   | 'returns'

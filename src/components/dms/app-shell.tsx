@@ -33,7 +33,7 @@ import {
   ClipboardList, FileStack, Wallet, BookText, BookLock, HandCoins, Landmark,
   Database, Map as MapIcon, TrendingUp, Receipt, ReceiptText, Target, Boxes, Coins, ScrollText,
   Settings as SettingsIcon, ChevronRight, ChevronLeft, Search, Calendar, Menu, PanelLeftClose, PanelLeftOpen, X,
-  Activity, Wrench, NotebookPen, Hourglass, MapPinned, PackageCheck,
+  Activity, Wrench, NotebookPen, Hourglass, MapPinned, PackageCheck, ClipboardCheck,
 } from 'lucide-react'
 
 // group = sidebar section header — items usi order mein neeche aate hain
@@ -93,6 +93,10 @@ const NAV: { key: string; label: string; icon: typeof LayoutDashboard; roles: st
   { key: 'new-shops', label: 'New Shops', icon: Store, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Booker-tagged shops — approval & edit' },
   { key: 'field-force', label: 'Field Force', icon: Users, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Order bookers team' },
   { key: 'visit-map', label: 'Visit Map', icon: MapIcon, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Live location tracking' },
+  // Task 144 — sab shops ki locations ek dedicated map par (GPS pin health ke sath)
+  { key: 'shops-map', label: 'Shops Map', icon: MapPinned, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Sab shops ki locations ek map par' },
+  // Task 144 — booker-wise aaj ki shops: visit hui / miss hui / order bana ya nahi
+  { key: 'coverage', label: 'Aaj ki Coverage', icon: ClipboardCheck, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Booker-wise aaj ki shops — visit, missed aur order status' },
   // Business Network — company aur distribution tree
   { key: 'companies', label: 'Companies (Procurement)', icon: Building2, roles: ['DISTRIBUTOR'], group: 'Business Network', desc: 'Procurement & purchase rates' },
   { key: 'distributors', label: 'My Network', icon: Network, roles: ['DISTRIBUTOR'], group: 'Business Network', desc: 'Distribution network tree' },
