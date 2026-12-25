@@ -38,9 +38,13 @@ import { ProductCombobox } from '@/components/dms/product-combobox'
 import { splitManualByNet, retailGstAmt } from '@/lib/dms-order-calc'
 import {
   ArrowLeft, Plus, XCircle, Loader2, Gift, Percent, ChevronsUpDown, Check,
-  Store, ShieldCheck, RotateCcw, ShoppingCart,
+  Store, ShieldCheck, RotateCcw, ShoppingCart, MapPin, CalendarDays,
 } from 'lucide-react'
+import { VisitDayChips } from '@/components/dms/outlets-view'
 import { toast } from '@/hooks/use-toast'
+
+/** Aaj ka day code — shop picker mein "AAJ" badge ke liye (route wali shops pehchan) */
+const TODAY_DAY_CODE = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][new Date().getDay()]
 
 interface DraftLine {
   productId: string
@@ -649,17 +653,30 @@ export function OrderNewView() {
                             ? 'Is company ke bookers ki koi shop assign nahi — Outlets page se shop assign karein'
                             : 'Koi shop nahi mili — Outlets page se add karein'}
                       </CommandEmpty>
-                      {visibleOutlets.map((o) => (
-                        <CommandItem key={o.id} value={`${o.name} ${o.code} ${o.channel} ${o.salesmanName ?? ''}`}
-                          onSelect={() => { selectOutlet(o.id); setOutletPickerOpen(false) }}>
-                          <Store className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-medium text-slate-800 truncate">{o.name}</p>
-                            <p className="text-[10px] text-slate-400 truncate">{o.code} • {o.channel} • {bookerId ? `credit ${o.creditDays}d` : `${o.salesmanName ?? 'booker nahi'} • credit ${o.creditDays}d`}</p>
-                          </div>
-                          <Check className={`h-3.5 w-3.5 shrink-0 ${outletId === o.id ? 'opacity-100 text-emerald-600' : 'opacity-0'}`} />
-                        </CommandItem>
-                      ))}
+                      {visibleOutlets.map((o) => {
+                        // visitDays khali = roz visit — to aaj bhi route ki shop hai
+                        const isTodayShop = !o.visitDays || o.visitDays.split(',').includes(TODAY_DAY_CODE)
+                        return (
+                          <CommandItem key={o.id} value={`${o.name} ${o.code} ${o.channel} ${o.salesmanName ?? ''} ${o.address ?? ''}`}
+                            onSelect={() => { selectOutlet(o.id); setOutletPickerOpen(false) }}>
+                            <Store className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium text-slate-800 flex items-center gap-1.5">
+                                <span className="truncate min-w-0">{o.name}</span>
+                                {isTodayShop && <span className="shrink-0 text-[8px] font-bold px-1 py-0.5 rounded bg-emerald-100 border border-emerald-200 text-emerald-700 leading-tight">AAJ ✓</span>}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">{o.code} • {o.channel} • {bookerId ? `credit ${o.creditDays}d` : `${o.salesmanName ?? 'booker nahi'} • credit ${o.creditDays}d`}</p>
+                              {o.address && (
+                                <p className="text-[10px] text-slate-500 truncate flex items-center gap-1 mt-0.5">
+                                  <MapPin className="h-2.5 w-2.5 shrink-0 text-slate-400" /> {o.address}
+                                </p>
+                              )}
+                              <div className="mt-0.5"><VisitDayChips visitDays={o.visitDays} compact /></div>
+                            </div>
+                            <Check className={`h-3.5 w-3.5 shrink-0 ${outletId === o.id ? 'opacity-100 text-emerald-600' : 'opacity-0'}`} />
+                          </CommandItem>
+                        )
+                      })}
                     </CommandList>
                   </Command>
                 </PopoverContent>
@@ -674,8 +691,12 @@ export function OrderNewView() {
               )}
             </div>
             {outlet && (
-              <div className="sm:col-span-2 text-xs text-slate-500 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-                <span className="font-semibold text-emerald-700">{outlet.channel}</span> channel • Credit {outlet.creditDays} days • Route: {booker?.name ?? outlet.salesmanName ?? '—'}
+              <div className="sm:col-span-2 text-xs text-slate-500 bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2 space-y-1">
+                <p><span className="font-semibold text-emerald-700">{outlet.channel}</span> channel • Credit {outlet.creditDays} days • Route: {booker?.name ?? outlet.salesmanName ?? '—'}</p>
+                {outlet.address && (
+                  <p className="flex items-start gap-1"><MapPin className="h-3 w-3 shrink-0 text-emerald-600 mt-0.5" /><span className="min-w-0">{outlet.address}</span></p>
+                )}
+                <p className="flex items-center gap-1"><CalendarDays className="h-3 w-3 shrink-0 text-violet-600" /> Visit Din: <VisitDayChips visitDays={outlet.visitDays} /></p>
               </div>
             )}
           </div>
