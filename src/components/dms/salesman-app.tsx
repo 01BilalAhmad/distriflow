@@ -1289,7 +1289,8 @@ function OrderBookSheet({ shop, userId, products: snapshotProducts, unplanned, o
     api<{ products: ProductDTO[] }>(`/api/products?userId=${userId}`).then((r) => setProducts(r.products)).catch(() => {})
   }, [userId, snapshotProducts])
 
-  const filteredProducts = products.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
+  // Task 152: sirf IN-STOCK SKUs order punch mein — zero stock wale cards gayab (user request)
+  const filteredProducts = products.filter((p) => p.available > 0 && p.name.toLowerCase().includes(search.toLowerCase()))
   const cartPcs = cart.reduce((s, c) => s + c.qtyPcs, 0)
   const cartValue = cart.reduce((s, c) => {
     const p = products.find((x) => x.id === c.productId)
@@ -1504,7 +1505,7 @@ function OrderBookSheet({ shop, userId, products: snapshotProducts, unplanned, o
                   </Card>
                 )
               })}
-              {filteredProducts.length === 0 && <p className="col-span-2 py-8 text-center text-xs text-slate-400">Koi product nahi mila</p>}
+              {filteredProducts.length === 0 && <p className="col-span-2 py-8 text-center text-xs text-slate-400">{search ? 'Koi product nahi mila' : 'Koi SKU stock mein available nahi — office purchase kar ke stock add karega'}</p>}
             </div>
           </div>
 

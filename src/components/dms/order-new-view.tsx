@@ -252,6 +252,12 @@ export function OrderNewView() {
     () => (companyId ? products.filter((p) => p.company?.id === companyId) : []),
     [products, companyId]
   )
+  // Task 152: picker mein sirf IN-STOCK SKUs — zero stock wale list se gayab (user request:
+  // 'jo available hon sirf wo show hon, zero wale na show hon')
+  const selectableProducts = useMemo(
+    () => visibleProducts.filter((p) => p.available > 0),
+    [visibleProducts]
+  )
   // Task 68: booker select hua to sirf USI ki assigned shops — warna (Task 27) company ke
   // bookers ki saari shops. Shop jis booker ki hai wo doosri company ki list mein kabhi nahi.
   const visibleOutlets = useMemo(() => {
@@ -707,7 +713,12 @@ export function OrderNewView() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-semibold text-slate-800">Order Lines</p>
-              {companyId && <p className="text-xs text-slate-400">{visibleProducts.length} products available — {selectedCompany?.name ?? ''}</p>}
+              {companyId && (
+                <p className="text-xs text-slate-400">
+                  {selectableProducts.length} SKUs stock mein — {selectedCompany?.name ?? ''}
+                  {visibleProducts.length > selectableProducts.length ? ` • ${visibleProducts.length - selectableProducts.length} zero-stock hidden` : ''}
+                </p>
+              )}
             </div>
             <Button size="sm" variant="outline" onClick={addLine} className="h-9 border-emerald-200 text-emerald-700 hover:bg-emerald-50">
               <Plus className="h-3.5 w-3.5 mr-1" /> Add Product
@@ -721,6 +732,12 @@ export function OrderNewView() {
           {computed.rows.map((r, i) => {
             const mr = merged.rows[i]
             const lineProduct = products.find((x) => x.id === lines[i]?.productId)
+            // Task 152: zero-stock SKU picker se hidden — LEKIN is line ka pehle se selected
+            // product list mein rehta hai (warna combobox trigger ka naam udhar jata hai)
+            const curId = lines[i]?.productId
+            const pickerProducts = curId && !selectableProducts.some((p) => p.id === curId) && lineProduct
+              ? [lineProduct, ...selectableProducts]
+              : selectableProducts
             return (
             <div key={i} className="rounded-lg border p-3 space-y-2 bg-slate-50/50">
               {/* Task 46: Trade Offer UPPER bill row ka COLUMN hai (invoice PDF ke table jaisa) — neeche sub-row me nahi */}
@@ -729,7 +746,8 @@ export function OrderNewView() {
                     (plain dropdown mein products scroll karna mushkil tha) */}
                 <div className="flex-1 min-w-[180px]">
                   <ProductCombobox
-                    products={visibleProducts.map((p) => {
+                    emptyMessage="Koi SKU stock mein nahi — Purchase invoice se stock add karwayein"
+                    products={pickerProducts.map((p) => {
                       const used = lines.some((l, j) => j !== i && l.productId === p.id)
                       const availCtn = p.available / Math.max(1, p.unitsPerCarton)
                       return {
