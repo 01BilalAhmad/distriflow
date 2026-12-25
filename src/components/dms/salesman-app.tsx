@@ -1285,8 +1285,17 @@ function OrderBookSheet({ shop, userId, products: snapshotProducts, unplanned, o
   useEffect(() => { fetchGps() }, [fetchGps])
 
   useEffect(() => {
-    if (snapshotProducts && snapshotProducts.length > 0) { setProducts(snapshotProducts); return }
-    api<{ products: ProductDTO[] }>(`/api/products?userId=${userId}`).then((r) => setProducts(r.products)).catch(() => {})
+    // Snapshot pehle seedha load — offline mein turant kaam kare
+    if (snapshotProducts && snapshotProducts.length > 0) setProducts(snapshotProducts)
+    // Task 153: ONLINE ho to FRESH stock background mein fetch — snapshot ka available
+    // subah Route Start ka frozen hota hai; din bhar mein stock badalta hai (purchase/cancel),
+    // is liye zero-stock wale SKUs purani snapshot se dikhte rehte the. Fresh fetch fail ho
+    // (offline) to snapshot hi rehta hai — kuch nahi toota.
+    if (navigator.onLine) {
+      api<{ products: ProductDTO[] }>(`/api/products?userId=${userId}`)
+        .then((r) => { if (r.products?.length) setProducts(r.products) })
+        .catch(() => {})
+    }
   }, [userId, snapshotProducts])
 
   // Task 152: sirf IN-STOCK SKUs order punch mein — zero stock wale cards gayab (user request)
