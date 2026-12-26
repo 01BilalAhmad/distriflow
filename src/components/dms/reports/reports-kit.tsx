@@ -181,18 +181,18 @@ export function GateRefreshButton(props: { armed: boolean; stale: boolean; loadi
 
 /** Task 74 — filter dropdowns ke options (bookers + companies + cities) — halka endpoint,
  *  report page mount par ek dafa load hota hai (heavy report query ke bagair) */
-export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[] }
+export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[]; brands?: Option[] }
 
 export function useFilterOptions(userId: string | undefined): FilterOptions {
-  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [] })
+  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [], brands: [] })
   useEffect(() => {
     if (!userId) return
     let alive = true
     Promise.resolve().then(() => {
       if (!alive) return
       return api<FilterOptions>(`/api/reports/filter-options?userId=${userId}`)
-        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [] }) })
-        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [] }) })
+        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [], brands: d.brands ?? [] }) })
+        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [], brands: [] }) })
     })
     return () => { alive = false }
   }, [userId])
@@ -421,8 +421,8 @@ export interface ReportExportOpts {
   period: string
   /** file name without extension — sab formats isi naam se save honge */
   filename: string
-  cols: ExportCol[]
-  rows: (string | number)[][]
+  cols?: ExportCol[]
+  rows?: (string | number)[][]
   totalsRow?: (string | number)[]
   sections?: ExportSection[]
   footerNote?: string
@@ -432,7 +432,7 @@ export interface ReportExportOpts {
 const stampStr = () => new Date().toLocaleString('en-PK', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
 
 export function exportSections(opts: ReportExportOpts): ExportSection[] {
-  return opts.sections ?? [{ heading: '', cols: opts.cols, rows: opts.rows, totalsRow: opts.totalsRow }]
+  return opts.sections ?? [{ heading: '', cols: opts.cols ?? [], rows: opts.rows ?? [], totalsRow: opts.totalsRow }]
 }
 
 /** "12,345.50" / 12345.5 dono se number — comma-safe */
@@ -490,7 +490,7 @@ export function downloadExcel(opts: ReportExportOpts) {
 // ---------------- PDF export (Task 69 — jsPDF + autotable) ----------------
 export function downloadPDF(opts: ReportExportOpts) {
   const tables = exportSections(opts)
-  const landscape = opts.landscape ?? (opts.cols.length > 9 || tables.some((t) => t.cols.length > 9))
+  const landscape = opts.landscape ?? ((opts.cols?.length ?? 0) > 9 || tables.some((t) => t.cols.length > 9))
   const doc = new jsPDF({ orientation: landscape ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' })
   const pw = doc.internal.pageSize.getWidth()
   const pdfCell = (v: string | number | undefined, money?: boolean) => {

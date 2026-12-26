@@ -1,6 +1,7 @@
 import { jsonError, megaBlocked } from '@/lib/dms-scope'
 import { requireUser } from '@/lib/api-auth'
 import { bookerList, companyList, cityList } from '@/lib/reports-kit-server'
+import { db } from '@/lib/db'
 
 // ============================================================
 // Task 74 — FILTER-OPTIONS (light endpoint — filter-first reports)
@@ -22,11 +23,16 @@ export async function GET(req: Request) {
     if (user.role !== 'DISTRIBUTOR') return jsonError('Reports sirf distributor account ke liye hain', 403)
     if (!user.profile) return jsonError('Distributor profile not found', 404)
     const profileId = user.profile.id
-    const [bookers, companies, cities] = await Promise.all([bookerList(profileId), companyList(profileId), cityList(profileId)])
+    const [bookers, companies, cities, brands] = await Promise.all([
+      bookerList(profileId), companyList(profileId), cityList(profileId),
+      // Task 157: brand multi-select (brand-wise sale report ke liye)
+      db.brand.findMany({ where: { distributorId: profileId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    ])
     return Response.json({
       bookers: bookers.map((b) => ({ id: b.id, label: b.name })),
       companies: companies.map((c) => ({ id: c.id, label: c.name })),
       cities: cities.map((c) => ({ id: c, label: c })),
+      brands: brands.map((b) => ({ id: b.id, label: b.name })),
     })
   } catch (e) {
     console.error('reports/filter-options error', e)
