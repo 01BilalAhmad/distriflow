@@ -14,7 +14,7 @@ import { api, fmtPKR, fmtNum } from '@/lib/dms-api'
 import { fmtQty, packHint } from '@/components/dms/unit-qty'
 import type { ProductDTO, CompanyDTO, CategoryDTO } from '@/lib/dms-types'
 import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
-import { Plus, Search, Loader2, Package, Building2, Pencil, Upload, Tags, Trash2, Check, X } from 'lucide-react'
+import { Plus, Search, Loader2, Package, Building2, Pencil, Upload, Tags, Trash2, Check, X, Download } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 // Task 53: categories ab DB-backed (per-tenant) — GET /api/categories first run par
@@ -90,6 +90,8 @@ export function ProductsView() {
   const [companiesOpen, setCompaniesOpen] = useState(false)
   const [categoriesOpen, setCategoriesOpen] = useState(false) // Task 53b: categories manager
   const [importOpen, setImportOpen] = useState(false)
+  // Task 156: poora catalog SKU-wise CSV/Excel export
+  const [exporting, setExporting] = useState(false)
 
   async function load() {
     if (!user) return
@@ -104,6 +106,30 @@ export function ProductsView() {
     } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [user])
+
+  // Task 156: SKU-wise sab detail export — server se complete CSV aati hai
+  // (rates, pack sizes, GST, GP, stock Ctn/Box/Pcs + ATP — wo bhi jo UI table mein
+  // chhupe hain jaise consumer price, raw pcs, inactive products)
+  async function exportCsv() {
+    setExporting(true)
+    try {
+      const res = await fetch('/api/products/export')
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error((data as { error?: string }).error ?? 'Export failed')
+      }
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `products-export-${new Date().toISOString().slice(0, 10)}.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast({ title: `Export ho gaya: ${products.length} SKUs ✓`, description: 'CSV download ho gayi — Excel mein khulegi (SKU, name, company, rates, GST, stock, ATP... sab kuch)' })
+    } catch (e) {
+      toast({ title: 'Export fail', description: e instanceof Error ? e.message : 'Dobara koshish karein', variant: 'destructive' })
+    } finally { setExporting(false) }
+  }
 
   const filtered = useMemo(() => products.filter((p) => {
     if (companyFilter !== 'ALL' && p.company?.id !== companyFilter) return false
@@ -128,6 +154,9 @@ export function ProductsView() {
               </Button>
               <Button variant="outline" onClick={() => setImportOpen(true)} className="border-emerald-300 text-emerald-700 hover:bg-emerald-50">
                 <Upload className="h-4 w-4 mr-1.5" /> Bulk Import
+              </Button>
+              <Button variant="outline" onClick={exportCsv} disabled={exporting} className="border-violet-300 text-violet-700 hover:bg-violet-50" title="Poora catalog SKU-wise CSV/Excel mein download karein — SKU, name, company, brand, pack sizes, rates, GST, GP, stock (Ctn/Box/Pcs), ATP... sab kuch">
+                {exporting ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Download className="h-4 w-4 mr-1.5" />} Export
               </Button>
               <Button onClick={() => setAddOpen(true)} className="bg-emerald-600 hover:bg-emerald-700"><Plus className="h-4 w-4 mr-1.5" /> Add Product</Button>
             </>
