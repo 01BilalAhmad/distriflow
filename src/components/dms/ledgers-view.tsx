@@ -5,15 +5,17 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { api, fmtPKR, fmtDate } from '@/lib/dms-api'
 import type { LedgerRowDTO, LedgerEntryDTO, LedgerOutletDTO, LedgersData } from '@/lib/dms-types'
 import { exportShopLedgerExcel, exportShopSummaryExcel, exportAllShopsFullExcel } from '@/lib/excel-export'
 import { ShopLedgerStatementDoc, LedgerSummaryDoc } from '@/components/dms/ledger-print'
-import { BookText, Search, ChevronDown, ChevronUp, Landmark, Printer, FileSpreadsheet, Layers, Loader2 } from 'lucide-react'
+import { BookText, Search, ChevronDown, ChevronUp, Landmark, Printer, FileSpreadsheet, Layers, Loader2, Wallet } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
 
 export function LedgersView() {
@@ -133,7 +135,7 @@ export function LedgersView() {
                     <TableRow><TableCell colSpan={6} className="text-center py-10 text-sm text-slate-400">Koi shop nahi mili — settlement ke baad ledger entries yahan aayengi</TableCell></TableRow>
                   )}
                   {filtered.map((l) => (
-                    <LedgerRow key={l.outletId} row={l} expanded={expanded === l.outletId} onToggle={() => setExpanded(expanded === l.outletId ? null : l.outletId)} />
+                    <LedgerRow key={l.outletId} row={l} expanded={expanded === l.outletId} onToggle={() => setExpanded(expanded === l.outletId ? null : l.outletId)} onChanged={load} />
                   ))}
                 </TableBody>
               </Table>
@@ -145,7 +147,7 @@ export function LedgersView() {
   )
 }
 
-function LedgerRow({ row, expanded, onToggle }: { row: LedgerRowDTO; expanded: boolean; onToggle: () => void }) {
+function LedgerRow({ row, expanded, onToggle, onChanged }: { row: LedgerRowDTO; expanded: boolean; onToggle: () => void; onChanged: () => void }) {
   return (
     <>
       <TableRow className={`hover:bg-emerald-50/30 cursor-pointer ${expanded ? 'bg-emerald-50/40' : ''}`} onClick={onToggle}>
@@ -167,7 +169,7 @@ function LedgerRow({ row, expanded, onToggle }: { row: LedgerRowDTO; expanded: b
         <TableRow className="bg-slate-50/50">
           <TableCell colSpan={6} className="p-0">
             <div className="px-6 py-3">
-              <LedgerEntries outletId={row.outletId} distributorName={row.distributorName} />
+              <LedgerEntries outletId={row.outletId} distributorName={row.distributorName} onChanged={onChanged} />
             </div>
           </TableCell>
         </TableRow>
@@ -176,19 +178,23 @@ function LedgerRow({ row, expanded, onToggle }: { row: LedgerRowDTO; expanded: b
   )
 }
 
-function LedgerEntries({ outletId, distributorName }: { outletId: string; distributorName: string }) {
+function LedgerEntries({ outletId, distributorName, onChanged }: { outletId: string; distributorName: string; onChanged: () => void }) {
   const [entries, setEntries] = useState<LedgerEntryDTO[] | null>(null)
   const [outlet, setOutlet] = useState<LedgerOutletDTO | null>(null)
   const [balance, setBalance] = useState(0)
   const [printing, setPrinting] = useState(false)
+  const [openingOpen, setOpeningOpen] = useState(false)
 
-  useEffect(() => {
+  async function loadEntries() {
     const user = JSON.parse(localStorage.getItem('dms_session') ?? 'null')
     if (!user) return
-    api<{ outlet: LedgerOutletDTO; balance: number; entries: LedgerEntryDTO[] }>(`/api/ledgers?userId=${user.id}&outletId=${outletId}`)
-      .then((r) => { setOutlet(r.outlet); setBalance(r.balance); setEntries(r.entries) })
-      .catch(() => setEntries([]))
-  }, [outletId])
+    try {
+      const r = await api<{ outlet: LedgerOutletDTO; balance: number; entries: LedgerEntryDTO[] }>(`/api/ledgers?userId=${user.id}&outletId=${outletId}`)
+      setOutlet(r.outlet); setBalance(r.balance); setEntries(r.entries)
+    } catch { setEntries([]) }
+  }
+
+  useEffect(() => { void loadEntries() }, [outletId])
 
   function printStatement() {
     if (!outlet || !entries) return
@@ -210,10 +216,20 @@ function LedgerEntries({ outletId, distributorName }: { outletId: string; distri
       {printing && outlet && entries && (
         <ShopLedgerStatementDoc outlet={outlet} distributorName={distributorName} entries={entries} balance={balance} onClose={() => setPrinting(false)} />
       )}
+      {openingOpen && outlet && (
+        <OpeningBalanceDialog
+          outlet={outlet}
+          onClose={() => setOpeningOpen(false)}
+          onSaved={async () => { await loadEntries(); onChanged() }}
+        />
+      )}
       <div className="px-3 py-2 border-b bg-slate-50 flex items-center justify-between gap-2">
         <p className="text-sm font-bold text-slate-700 flex items-center gap-1.5"><Landmark className="h-4 w-4 text-emerald-600" /> {outlet?.name ?? '...'} — Khata History</p>
         <div className="flex items-center gap-2">
           <p className="text-sm font-bold text-red-600">Outstanding: {fmtPKR(balance)}</p>
+          <Button size="sm" variant="outline" className="h-7 border-violet-300 text-violet-700 hover:bg-violet-50" onClick={() => setOpeningOpen(true)}>
+            <Wallet className="h-3.5 w-3.5 mr-1" /> Opening Balance
+          </Button>
           <Button variant="outline" size="sm" className="h-7 border-slate-300 text-slate-700 hover:bg-slate-100" onClick={printStatement} disabled={!outlet || !entries || entries.length === 0}>
             <Printer className="h-3.5 w-3.5 mr-1" /> Print
           </Button>
@@ -240,7 +256,7 @@ function LedgerEntries({ outletId, distributorName }: { outletId: string; distri
               <TableRow><TableCell colSpan={6} className="text-center py-6 text-sm text-slate-400">Abhi koi entry nahi — settlement ke baad entries banaingi</TableCell></TableRow>
             )}
             {entries?.map((e) => (
-              <TableRow key={e.id}>
+              <TableRow key={e.id} className={e.refType === 'OPENING' ? 'bg-violet-50/40' : undefined}>
                 <TableCell className="text-xs text-slate-500 whitespace-nowrap">{fmtDate(e.date)}</TableCell>
                 <TableCell className="text-xs font-medium text-emerald-700">{e.refNo}</TableCell>
                 <TableCell className="text-xs text-slate-600">
@@ -257,5 +273,83 @@ function LedgerEntries({ outletId, distributorName }: { outletId: string; distri
         </Table>
       </ScrollArea>
     </div>
+  )
+}
+
+// ==================== Task 155 — OUTLET OPENING BALANCE (purana khata) ====================
+
+function OpeningBalanceDialog({ outlet, onClose, onSaved }: {
+  outlet: LedgerOutletDTO
+  onClose: () => void
+  onSaved: () => Promise<void> | void
+}) {
+  const [direction, setDirection] = useState<'DEBIT' | 'CREDIT'>('DEBIT')
+  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function save() {
+    const amt = Number(amount)
+    if (!(amt > 0)) { toast({ title: 'Amount enter karein', variant: 'destructive' }); return }
+    setSaving(true)
+    try {
+      await api('/api/ledgers', {
+        method: 'POST',
+        body: JSON.stringify({
+          userId: (JSON.parse(localStorage.getItem('dms_session') ?? 'null'))?.id,
+          outletId: outlet.id,
+          direction,
+          amount: amt,
+          date,
+          note: note.trim() || undefined,
+        }),
+      })
+      toast({
+        title: 'Opening balance save ho gaya ✓',
+        description: `${outlet.name} • ${fmtPKR(amt)} ${direction === 'DEBIT' ? 'udhaar (aap ko milna hai)' : 'advance (shop ke paas zyada paid)'} — khata update ho gaya`,
+      })
+      await onSaved()
+      onClose()
+    } catch (e) {
+      toast({ title: 'Error', description: e instanceof Error ? e.message : 'Save failed', variant: 'destructive' })
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Wallet className="h-5 w-5 text-violet-600" /> Opening Balance — {outlet.name}</DialogTitle>
+          <DialogDescription>
+            System se pehle ka purana khata — jis din naya shuru kiya us date par likhein
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Balance Type</Label>
+            <Select value={direction} onValueChange={(v) => setDirection(v as 'DEBIT' | 'CREDIT')}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="DEBIT">Udhaar — shop ne pehle se maal liya, paisa dena hai (receivable)</SelectItem>
+                <SelectItem value="CREDIT">Advance — shop ne paisa de diya, maal dena hai (credit)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1"><Label>Amount *</Label><Input type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" /></div>
+            <div className="space-y-1"><Label>Date</Label><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          </div>
+          <div className="space-y-1"><Label>Note (optional)</Label><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Purane system ka bakiya 31 Dec tak" /></div>
+          <p className="text-[11px] text-slate-500 bg-violet-50 border border-violet-200 rounded-md px-3 py-2">
+            Ye entry ledger mein <b>OPENING</b> ref ke sath jayegi — aage orders/cash isi par chalte rahenge, balance sahi rahega.
+          </p>
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button className="bg-violet-600 hover:bg-violet-700" onClick={save} disabled={saving}>{saving ? 'Saving...' : 'Save Opening Balance'}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

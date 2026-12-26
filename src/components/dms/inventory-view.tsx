@@ -16,8 +16,9 @@ import { useDMS } from '@/lib/dms-store'
 import { api, fmtPKR, fmtDate, fmtNum } from '@/lib/dms-api'
 import { fmtQty, packHint } from '@/components/dms/unit-qty'
 import { ProductCombobox } from '@/components/dms/product-combobox'
+import { BulkImportDialog, type BulkColumn, type ParseOutcome } from '@/components/dms/bulk-import-dialog'
 import type { InventoryData, StockRowDTO, WarehouseDTO } from '@/lib/dms-types'
-import { Plus, Minus, AlertTriangle, Warehouse as WhIcon, PackageSearch, Loader2, ChevronDown, ChevronRight, Printer, Building2, Pencil, Trash2, X } from 'lucide-react'
+import { Plus, Minus, AlertTriangle, Warehouse as WhIcon, PackageSearch, Loader2, ChevronDown, ChevronRight, Printer, Building2, Pencil, Trash2, X, FileSpreadsheet } from 'lucide-react'
 import { StockReportDoc } from './stock-print'
 import { toast } from '@/hooks/use-toast'
 
@@ -27,6 +28,7 @@ export function InventoryView() {
   const [loading, setLoading] = useState(true)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [adjustOpen, setAdjustOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
   const [companyFilter, setCompanyFilter] = useState('ALL')
   const [manageOpen, setManageOpen] = useState(false)
@@ -83,6 +85,9 @@ export function InventoryView() {
           </Button>
           <Button variant="outline" onClick={() => setManageOpen(true)} className="border-slate-300 text-slate-700 hover:bg-slate-50">
             <Building2 className="h-4 w-4 mr-1.5" /> Warehouses
+          </Button>
+          <Button variant="outline" onClick={() => setImportOpen(true)} className="border-emerald-300 text-emerald-700 hover:bg-emerald-50">
+            <FileSpreadsheet className="h-4 w-4 mr-1.5" /> Import Opening Stock
           </Button>
           <Button onClick={() => setAdjustOpen(true)} className="bg-emerald-600 hover:bg-emerald-700">
             <Plus className="h-4 w-4 mr-1.5" /> Stock Adjustment
@@ -220,7 +225,98 @@ export function InventoryView() {
       <ManageWarehousesDialog open={manageOpen} onOpenChange={setManageOpen} data={data} onSaved={load} />
 
       <AdjustDialog open={adjustOpen} onOpenChange={setAdjustOpen} onSaved={load} />
+
+      <ImportOpeningDialog open={importOpen} onOpenChange={setImportOpen} warehouses={data.warehouses} onSaved={load} />
     </div>
+  )
+}
+
+// ============ Task 155 — OPENING STOCK IMPORT: Excel/CSV se pehle din ka godown stock ============
+
+const OPENING_IMPORT_COLUMNS: BulkColumn[] = [
+  { key: 'sku', label: 'SKU', required: true, hint: 'Products page ka SKU (exact match, chhota/bara farq nahi parta)' },
+  { key: 'name', label: 'Product Name', hint: 'Optional — SKU na ho to exact naam se match koshish hogi' },
+  { key: 'cartons', label: 'Cartons', hint: 'Full cartons (0 khali ho sakte hain)' },
+  { key: 'boxes', label: 'Boxes', hint: 'Sirf un SKUs ke liye jin ke pack mein box level hai' },
+  { key: 'pcs', label: 'Pcs', hint: 'Loose pieces' },
+  { key: 'batchNo', label: 'Batch No', hint: 'Khali chhora to OPENING batch banegi' },
+  { key: 'expiry', label: 'Expiry', hint: 'DD/MM/YYYY ya YYYY-MM-DD (khali ok)' },
+]
+
+const OPENING_SAMPLE_ROWS: string[][] = [
+  ['SKU-001', 'Coca Cola 1.5L PET', '12', '', '6', 'A-223', '30/06/2026'],
+  ['SKU-002', 'Lays Masala 30g', '5', '', '', 'OPENING', ''],
+]
+
+function parseOpeningRow(r: Record<string, string>): ParseOutcome<{ sku: string; name: string; cartons: string; boxes: string; pcs: string; batchNo: string; expiry: string }> {
+  const sku = (r.sku ?? '').trim()
+  const name = (r.name ?? '').trim()
+  if (!sku && !name) return { ok: false, error: 'SKU ya Product Name likhna zaroori hai' }
+  const numOr = (v: string) => {
+    const s = (v ?? '').trim()
+    if (!s) return 0
+    const n = Number(s)
+    return Number.isFinite(n) && n >= 0 ? n : -1
+  }
+  const cartons = numOr(r.cartons), boxes = numOr(r.boxes), pcs = numOr(r.pcs)
+  if (cartons < 0 || boxes < 0 || pcs < 0) return { ok: false, error: 'Cartons/Boxes/Pcs numbers honi chahiye (0 ya zyada)' }
+  if (cartons + boxes + pcs === 0) return { ok: false, error: 'Qty khali hai — Cartons/Boxes/Pcs mein kuch likhein' }
+  return { ok: true, value: { sku, name, cartons: String(cartons), boxes: String(boxes), pcs: String(pcs), batchNo: (r.batchNo ?? '').trim(), expiry: (r.expiry ?? '').trim() } }
+}
+
+function ImportOpeningDialog({ open, onOpenChange, warehouses, onSaved }: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  warehouses: WarehouseDTO[]
+  onSaved: () => void
+}) {
+  const [warehouseId, setWarehouseId] = useState('')
+
+  // Dialog khulte hi primary warehouse select (pehli dafa / jab list aaye)
+  useEffect(() => {
+    if (open && !warehouseId && warehouses[0]) setWarehouseId(warehouses[0].id)
+  }, [open, warehouses, warehouseId])
+
+  const wh = warehouses.find((w) => w.id === warehouseId)
+
+  return (
+    <BulkImportDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Opening Stock Import"
+      description="Purana godown stock Excel/CSV se system mein le aayen — har row batch ban kar Stock Adjustment IN record hogi (audit trail). Same file dobara chalanay se qty MERGE ho kar dugni ho jayegi, khabardar."
+      accent="bg-emerald-600 hover:bg-emerald-700"
+      columns={OPENING_IMPORT_COLUMNS}
+      sampleRows={OPENING_SAMPLE_ROWS}
+      parseRow={parseOpeningRow}
+      notice={
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+          <p className="text-[11px] font-semibold text-emerald-800 mb-1.5">Kis godown mein stock aayega:</p>
+          <Select value={warehouseId} onValueChange={setWarehouseId}>
+            <SelectTrigger className="bg-white"><SelectValue placeholder="Warehouse chunein" /></SelectTrigger>
+            <SelectContent>
+              {warehouses.map((w) => (
+                <SelectItem key={w.id} value={w.id}>{w.name} {w.isPrimary ? '(primary)' : ''} — {w.city}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {wh && <p className="text-[10px] text-emerald-700 mt-1.5">Batch-wise stock isi warehouse mein add hoga — batch/expiry Inventory page se check kar sakte hain.</p>}
+        </div>
+      }
+      importRequest={async (rows) => {
+        if (!warehouseId) throw new Error('Pehle warehouse select karein')
+        const r = await api<{ imported: number; totalUnits: number; skipped: { row: number; name: string; reason: string }[]; warnings?: { row: number; name: string; reason: string }[] }>('/api/inventory/import-opening', {
+          method: 'POST',
+          body: JSON.stringify({ warehouseId, rows }),
+        })
+        toast({
+          title: `${r.imported} SKUs ka opening stock add hua ✓`,
+          description: r.totalUnits ? `${fmtNum(r.totalUnits)} pcs batches mein gaye${r.skipped.length ? ` — ${r.skipped.length} skip hue (wajah dialog mein)` : ''}` : (r.skipped.length ? `${r.skipped.length} skip hue — wajah dekhein` : 'Ho gaya'),
+        })
+        return r
+      }}
+      onDone={onSaved}
+    />
   )
 }
 

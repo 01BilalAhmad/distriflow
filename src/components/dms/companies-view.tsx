@@ -40,10 +40,11 @@ const LEDGER_TYPE_STYLES: Record<string, string> = {
   DEBIT_NOTE: 'border-amber-200 bg-amber-50 text-amber-700',
   CREDIT_NOTE: 'border-red-200 bg-red-50 text-red-700',
   ADJUSTMENT: 'border-slate-200 bg-slate-100 text-slate-600',
+  OPENING: 'border-indigo-200 bg-indigo-50 text-indigo-700',
 }
 const LEDGER_TYPE_LABELS: Record<string, string> = {
   PURCHASE: 'Purchase', PAYMENT: 'Payment', DEBIT_NOTE: 'Debit Note',
-  CREDIT_NOTE: 'Credit Note', ADJUSTMENT: 'Adjustment',
+  CREDIT_NOTE: 'Credit Note', ADJUSTMENT: 'Adjustment', OPENING: 'Opening Balance',
 }
 const todayISO = () => new Date().toISOString().slice(0, 10)
 
@@ -382,7 +383,7 @@ function CompanyDetailDialog({ company, products, onClose, onEdit, onDataChanged
   const [ledger, setLedger] = useState<CompanyLedgerDTO | null>(null)
   const [invoices, setInvoices] = useState<PurchaseInvoiceDTO[] | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
-  const [entryMode, setEntryMode] = useState<'PAYMENT' | 'ADJUSTMENT' | null>(null)
+  const [entryMode, setEntryMode] = useState<'PAYMENT' | 'ADJUSTMENT' | 'OPENING' | null>(null)
   const [viewInvoice, setViewInvoice] = useState<PurchaseInvoiceDTO | null>(null)
   const [printOpen, setPrintOpen] = useState(false)
 
@@ -463,6 +464,9 @@ function CompanyDetailDialog({ company, products, onClose, onEdit, onDataChanged
               </Button>
               <Button size="sm" variant="outline" className="h-8 border-amber-300 text-amber-700 hover:bg-amber-50" onClick={() => setEntryMode('ADJUSTMENT')}>
                 <Plus className="h-3.5 w-3.5 mr-1" /> Add Adjustment / Note
+              </Button>
+              <Button size="sm" variant="outline" className="h-8 border-indigo-300 text-indigo-700 hover:bg-indigo-50" onClick={() => setEntryMode('OPENING')}>
+                <Landmark className="h-3.5 w-3.5 mr-1" /> Opening Balance
               </Button>
               <Button size="sm" variant="outline" className="h-8 ml-auto" disabled={!ledger || ledger.entries.length === 0} onClick={() => setPrintOpen(true)}>
                 <Printer className="h-3.5 w-3.5 mr-1" /> Print Statement (PDF)
@@ -713,13 +717,13 @@ function InvoiceItemsDialog({ invoice, onClose }: { invoice: PurchaseInvoiceDTO;
 
 function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
   company: CompanyFullDTO
-  mode: 'PAYMENT' | 'ADJUSTMENT'
+  mode: 'PAYMENT' | 'ADJUSTMENT' | 'OPENING'
   invoices: PurchaseInvoiceDTO[]
   onClose: () => void
   onSaved: () => void
 }) {
   const [type, setType] = useState('DEBIT_NOTE')
-  const [direction, setDirection] = useState<'DEBIT' | 'CREDIT'>('DEBIT')
+  const [direction, setDirection] = useState<'DEBIT' | 'CREDIT'>('CREDIT')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayISO())
   const [invoiceId, setInvoiceId] = useState('')
@@ -737,7 +741,11 @@ function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
       if (type === 'ADJUSTMENT' && direction !== 'DEBIT' && direction !== 'CREDIT') { toast({ title: 'Direction select karein', variant: 'destructive' }); return }
       postType = type as string
     }
-    const desc = description.trim() || (mode === 'PAYMENT' && selectedInvoice ? `Payment against ${selectedInvoice.invoiceNo}` : '')
+    if (mode === 'OPENING') {
+      if (direction !== 'DEBIT' && direction !== 'CREDIT') { toast({ title: 'Direction select karein', variant: 'destructive' }); return }
+      postType = 'OPENING'
+    }
+    const desc = description.trim() || (mode === 'PAYMENT' && selectedInvoice ? `Payment against ${selectedInvoice.invoiceNo}` : mode === 'OPENING' ? 'Opening balance (system se pehle ka khata)' : '')
     if (!desc) { toast({ title: 'Description enter karein', variant: 'destructive' }); return }
     setSaving(true)
     try {
@@ -747,7 +755,7 @@ function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
           userId: (JSON.parse(localStorage.getItem('dms_session') ?? 'null'))?.id,
           type: postType,
           amount: amt,
-          direction: mode === 'ADJUSTMENT' && type === 'ADJUSTMENT' ? direction : undefined,
+          direction: (mode === 'ADJUSTMENT' && type === 'ADJUSTMENT') || mode === 'OPENING' ? direction : undefined,
           date,
           description: desc,
           refNo,
@@ -755,7 +763,7 @@ function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
         }),
       })
       toast({
-        title: mode === 'PAYMENT' ? 'Payment recorded' : 'Adjustment recorded',
+        title: mode === 'PAYMENT' ? 'Payment recorded' : mode === 'OPENING' ? 'Opening balance recorded' : 'Adjustment recorded',
         description: `${company.name} • ${fmtPKR(amt)} — ledger update ho gaya`,
       })
       onSaved()
@@ -768,15 +776,29 @@ function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-w-[calc(100%-2rem)] sm:max-w-md max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{mode === 'PAYMENT' ? `Payment to ${company.name}` : `Adjustment — ${company.name}`}</DialogTitle>
+          <DialogTitle>{mode === 'PAYMENT' ? `Payment to ${company.name}` : mode === 'OPENING' ? `Opening Balance — ${company.name}` : `Adjustment — ${company.name}`}</DialogTitle>
           <DialogDescription>
             {mode === 'PAYMENT'
               ? 'Company ko paisa dene par payable kam hoti hai (ledger debit)'
+              : mode === 'OPENING'
+              ? 'Purane hisaab ki opening balance — aage ki purchases/payments isi par chalengi'
               : 'Debit note (stock wapsi / claim) payable kam karta hai — credit note (extra charge) barhata hai'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
+          {mode === 'OPENING' && (
+            <div className="space-y-1">
+              <Label>Balance Type</Label>
+              <Select value={direction} onValueChange={(v) => setDirection(v as 'DEBIT' | 'CREDIT')}>
+                <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="CREDIT">Payable — company ko pehle se dena hai (hum ne maal liya)</SelectItem>
+                  <SelectItem value="DEBIT">Advance — company ne hume dena hai (hum ne paisa pehle diya)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {mode === 'ADJUSTMENT' && (
             <div className="space-y-1">
               <Label>Entry Type</Label>
@@ -827,13 +849,13 @@ function LedgerEntryDialog({ company, mode, invoices, onClose, onSaved }: {
               {selectedInvoice.invoiceNo}: total {fmtPKR(selectedInvoice.total)}, paid {fmtPKR(selectedInvoice.paidAmount)}, baqi <b>{fmtPKR(selectedInvoice.total - selectedInvoice.paidAmount)}</b>
             </p>
           )}
-          <div className="space-y-1"><Label>Description *</Label><Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={mode === 'PAYMENT' ? 'Cash / cheque / bank transfer...' : 'Wapsi / claim ki tafseel...'} /></div>
+          <div className="space-y-1"><Label>Description {mode === 'OPENING' ? '(optional)' : '*'}</Label><Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} placeholder={mode === 'PAYMENT' ? 'Cash / cheque / bank transfer...' : mode === 'OPENING' ? 'e.g. Purane system ka bakiya 31 Dec tak' : 'Wapsi / claim ki tafseel...'} /></div>
           <div className="space-y-1"><Label>Ref # (cheque / note no)</Label><Input value={refNo} onChange={(e) => setRefNo(e.target.value)} placeholder="Optional" /></div>
         </div>
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className="bg-emerald-600 hover:bg-emerald-700" onClick={save} disabled={saving}>{saving ? 'Saving...' : mode === 'PAYMENT' ? 'Record Payment' : 'Record Adjustment'}</Button>
+          <Button className={mode === 'OPENING' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'} onClick={save} disabled={saving}>{saving ? 'Saving...' : mode === 'PAYMENT' ? 'Record Payment' : mode === 'OPENING' ? 'Save Opening Balance' : 'Record Adjustment'}</Button>
         </div>
       </DialogContent>
     </Dialog>

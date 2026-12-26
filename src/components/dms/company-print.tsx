@@ -17,16 +17,19 @@ const TYPE_LABEL: Record<string, string> = {
   DEBIT_NOTE: 'Debit Note',
   CREDIT_NOTE: 'Credit Note',
   ADJUSTMENT: 'Adjustment',
+  OPENING: 'Opening Balance',
 }
 
 const TYPE_FOR_DEBIT: Record<string, string> = {
   PAYMENT: 'Payment (We Paid)',
   DEBIT_NOTE: 'Debit Note (Return/Claim)',
   ADJUSTMENT: 'Adjustment (Payable Down)',
+  OPENING: 'Opening (Advance — Company Owes)',
 }
 const TYPE_FOR_CREDIT: Record<string, string> = {
   CREDIT_NOTE: 'Credit Note (Extra Charge)',
   ADJUSTMENT: 'Adjustment (Payable Up)',
+  OPENING: 'Opening Balance (Payable)',
 }
 
 const ROWS_PER_PAGE = 20

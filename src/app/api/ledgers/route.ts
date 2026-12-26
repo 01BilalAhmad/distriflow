@@ -102,3 +102,57 @@ export async function GET(req: Request) {
     return jsonError('Ledgers load failed', 500)
   }
 }
+
+interface OutletOpeningBody {
+  outletId?: string
+  direction?: 'DEBIT' | 'CREDIT' // DEBIT = shop se udhaar lena hy (receivable) | CREDIT = shop ne advance diya
+  amount?: number
+  note?: string
+  date?: string
+}
+
+/**
+ * POST /api/ledgers — Task 155: OUTLET OPENING BALANCE (purana khata system mein le aao).
+ * OutletLedger.refType 'OPENING' (schema pehle se planned tha) — pehle din ka udhaar ya
+ * advance jo system se pehle ka hai. DEBIT = receivable barhta hai, CREDIT = advance.
+ */
+export async function POST(req: Request) {
+  try {
+    const auth = await requireUser(req)
+    if ('error' in auth) return auth.error
+    const user = auth.user
+    const mb = megaBlocked(user.role)
+    if (mb) return mb
+    if (user.role !== 'DISTRIBUTOR' || !user.profile) {
+      return jsonError('Sirf Distributor apni shops ka opening balance daal sakta hai', 403)
+    }
+
+    const b = await req.json() as OutletOpeningBody
+    const amount = Number(b.amount ?? 0)
+    if (!b.outletId) return jsonError('Outlet select karein')
+    if (b.direction !== 'DEBIT' && b.direction !== 'CREDIT') return jsonError('Direction select karein (udhaar ya advance)')
+    if (!Number.isFinite(amount) || amount <= 0) return jsonError('Amount 0 se bara hona chahiye')
+
+    const outlet = await db.outlet.findFirst({
+      where: { id: b.outletId, distributorId: user.profile.id },
+    })
+    if (!outlet) return jsonError('Outlet nahi mila (ya aap ka nahi hai)', 404)
+
+    const entry = await db.outletLedger.create({
+      data: {
+        outletId: outlet.id,
+        date: b.date ? new Date(b.date) : new Date(),
+        type: b.direction, // DEBIT | CREDIT
+        amount,
+        refType: 'OPENING',
+        refNo: 'OPENING',
+        note: b.note?.trim() || 'Opening balance (system se pehle ka khata)',
+      },
+    })
+
+    return Response.json({ entry: { id: entry.id } })
+  } catch (e) {
+    console.error(e)
+    return jsonError('Opening balance failed', 500)
+  }
+}

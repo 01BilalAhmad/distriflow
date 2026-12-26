@@ -111,7 +111,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!company) return jsonError('Company not found', 404)
     if (company.distributorId !== t.tenantId) return jsonError('Ye company aap ki nahi hai', 403)
 
-    const VALID = ['PAYMENT', 'DEBIT_NOTE', 'CREDIT_NOTE', 'ADJUSTMENT']
+    // Task 155: OPENING bhi — CREDIT = opening payable (company ko dena hy), DEBIT = opening advance
+    const VALID = ['PAYMENT', 'DEBIT_NOTE', 'CREDIT_NOTE', 'ADJUSTMENT', 'OPENING']
     if (!b.type || !VALID.includes(b.type)) return jsonError('Entry type invalid hai')
 
     // Direction: PAYMENT/DEBIT_NOTE = debit (payable kam), CREDIT_NOTE = credit (payable barh)

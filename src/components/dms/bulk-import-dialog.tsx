@@ -38,6 +38,8 @@ interface Props<T> {
   parseRow: (row: Record<string, string>) => ParseOutcome<T>
   importRequest: (rows: T[]) => Promise<ImportApiResult>
   onDone: () => void
+  // Task 155: input stage ke upar extra controls (e.g. warehouse selector) — optional
+  notice?: React.ReactNode
 }
 
 type Stage = 'input' | 'preview' | 'result'
@@ -141,7 +143,7 @@ function downloadTemplate(columns: BulkColumn[], sampleRows: string[][], filenam
 
 // ---------- component ----------
 
-export function BulkImportDialog<T>({ open, onOpenChange, title, description, accent, columns, sampleRows, parseRow, importRequest, onDone }: Props<T>) {
+export function BulkImportDialog<T>({ open, onOpenChange, title, description, accent, columns, sampleRows, parseRow, importRequest, onDone, notice }: Props<T>) {
   const [stage, setStage] = useState<Stage>('input')
   const [text, setText] = useState('')
   const [preview, setPreview] = useState<PreviewRow[]>([])
@@ -227,6 +229,7 @@ export function BulkImportDialog<T>({ open, onOpenChange, title, description, ac
 
         {stage === 'input' && (
           <div className="grid gap-3">
+            {notice}
             <div className="grid gap-1.5">
               <div className="flex items-center justify-between">
                 <StepLabel icon={<ClipboardPaste className="h-3.5 w-3.5 text-slate-400" />}>1) Data paste karein (CSV/Excel columns copy-paste)</StepLabel>
