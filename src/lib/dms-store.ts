@@ -33,6 +33,8 @@ export type ViewKey =
   | 'returns'
   | 'reports'
   | 'reports-sales-profit'
+  // Task 157 — Brand Wise Sale report apna view key (sidebar tile + URL)
+  | 'reports-brand-sale'
   | 'reports-sku-profit'
   | 'reports-zero-purchase'
   | 'reports-tax'

@@ -177,6 +177,7 @@ function DeltaBadge({ pct }: { pct: number | null }) {
 
 const QUICK_LINKS: { href: string; label: string; desc: string }[] = [
   { href: '/reports/day-book', label: 'Day Book', desc: 'Roz ka cash hisaab' },
+  { href: '/reports/brand-sale', label: 'Brand Wise Sale', desc: 'Brand sale + strike rate' }, // Task 157
   { href: '/reports/aging', label: 'Aging 30/60/90', desc: 'Purana udhaar' },
   { href: '/reports/visits', label: 'Visit Compliance', desc: 'Plan vs actual' },
   { href: '/reports/fill-rate', label: 'Fill Rate', desc: 'Manga vs mila' },
