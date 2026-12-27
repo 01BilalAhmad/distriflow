@@ -502,23 +502,26 @@ export function UnprocessedBillsView() {
         </CardContent>
       </Card>
 
-      {/* ===== Expanded stock allocation editor (expand hone par table ke neeche card) ===== */}
+      {/* ===== Change Stock Allocation editor — Dialog overlay (PC + mobile overlap fix) =====
+          Pehle ye table ke neeche inline Card tha, lekin view fixed-height (h-full) flex column
+          hai aur main overflow-hidden hai — bade editor content par flex-shrink ki wajah se
+          editor ka content table ke UPAR overlap kar jata tha (PC + mobile dono). Ab portal
+          overlay dialog hai — page layout se koi lena-dena nahi, internal scroll khud sambhalta hai. */}
       {expandedId && expandedOrder && (
-        <Card className="border-emerald-200 shadow-sm ring-1 ring-emerald-100">
-          <CardContent className="p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <p className="font-semibold text-slate-900 flex items-center gap-2">
-                  <PackagePlus className="h-4 w-4 text-emerald-600" />
+        <Dialog open onOpenChange={(open) => { if (!open) toggleExpand(expandedOrder) }}>
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl lg:max-w-4xl">
+            <DialogHeader>
+              <DialogTitle className="flex flex-wrap items-center gap-2 pr-10">
+                <PackagePlus className="h-5 w-5 shrink-0 text-emerald-600" />
+                <span>
                   Change Stock Allocation — <span className="text-emerald-700">{expandedOrder.orderNo}</span>
-                  {dirty && <Badge className="bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100">Unsaved</Badge>}
-                </p>
-                <p className="text-xs text-slate-500">{expandedOrder.outletName} • {expandedOrder.salesmanName ?? '—'} • edit item qty in Ctn/Box/Pcs, add or delete products</p>
-              </div>
-              <Button size="sm" variant="ghost" className="h-8 text-slate-500" onClick={() => toggleExpand(expandedOrder)}>
-                <X className="h-4 w-4 mr-1" /> Close
-              </Button>
-            </div>
+                </span>
+                {dirty && <Badge className="bg-amber-100 text-amber-700 border-amber-200 hover:bg-amber-100">Unsaved</Badge>}
+              </DialogTitle>
+              <DialogDescription>
+                {expandedOrder.outletName} • {expandedOrder.salesmanName ?? '—'} • edit item qty in Ctn/Box/Pcs, add or delete products
+              </DialogDescription>
+            </DialogHeader>
 
             {detailLoading ? (
               <div className="space-y-2">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
@@ -611,8 +614,8 @@ export function UnprocessedBillsView() {
                   </div>
                 </div>
 
-                {/* Totals + save */}
-                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 rounded-lg bg-slate-50 border border-slate-200 p-3">
+                {/* Totals + save — sticky: lambi list mein scroll karte waqt bhi totals + Save nazar aate hain */}
+                <div className="sticky bottom-0 z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-3 rounded-lg bg-slate-50 border border-slate-200 p-3 shadow-[0_-6px_16px_-10px_rgba(0,0,0,0.2)]">
                   <div className="text-sm space-y-1">
                     {/* Task 108: kaunsa TAX SYSTEM lag raha hai — print wala hi rule, ab naam ke sath */}
                     <p className={`text-[10px] font-bold uppercase tracking-wide ${previewModeA ? 'text-amber-600' : expandedOrder?.taxMode === 'RETAIL_GST' ? 'text-violet-600' : 'text-slate-400'}`}>
@@ -661,8 +664,8 @@ export function UnprocessedBillsView() {
                 </div>
               </>
             )}
-          </CardContent>
-        </Card>
+          </DialogContent>
+        </Dialog>
       )}
 
       {/* Selection bar */}
