@@ -41,6 +41,8 @@ export const VIEW_PATH: Record<ViewKey, string> = {
   'reports-sales-profit': '/reports/sales-profit',
   // Task 157 — Brand Wise Sale report apna URL (/reports/brand-sale)
   'reports-brand-sale': '/reports/brand-sale',
+  // Task 159 — Channel Wise Sale report apna URL (/reports/channel-sale)
+  'reports-channel-sale': '/reports/channel-sale',
   'reports-sku-profit': '/reports/sku-profit',
   'reports-zero-purchase': '/reports/zero-purchase',
   'reports-tax': '/reports/tax',

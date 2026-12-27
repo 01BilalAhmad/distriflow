@@ -31,7 +31,7 @@ import {
   LayoutDashboard, ShoppingCart, Warehouse, Package, Store, Network, Route,
   Users, Gift, Undo2, BarChart3, Package2, LogOut, Building2, PackageX,
   ClipboardList, FileStack, Wallet, BookText, BookLock, HandCoins, Landmark,
-  Database, Map as MapIcon, TrendingUp, Receipt, ReceiptText, Target, Boxes, Coins, ScrollText, Tags,
+  Database, Map as MapIcon, TrendingUp, Receipt, ReceiptText, Target, Boxes, Coins, ScrollText, Tags, Layers,
   Settings as SettingsIcon, ChevronRight, ChevronLeft, Search, Calendar, Menu, PanelLeftClose, PanelLeftOpen, X,
   Activity, Wrench, NotebookPen, Hourglass, MapPinned, PackageCheck, ClipboardCheck,
 } from 'lucide-react'
@@ -64,6 +64,8 @@ const NAV: { key: string; label: string; icon: typeof LayoutDashboard; roles: st
   { key: 'reports-sales-profit', label: 'Sales & Profit', icon: TrendingUp, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Revenue vs profit analysis' },
   // Task 157 — Brand Wise Sale report tile (pehle sirf /reports/brand-sale URL tha, sidebar mein nazar nai aata tha)
   { key: 'reports-brand-sale', label: 'Brand Wise Sale', icon: Tags, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Selective brands ki sale — strike rate, shops & locations' },
+  // Task 159 — Channel Wise Sale report tile (shop channel select kar ke specific category ki sale)
+  { key: 'reports-channel-sale', label: 'Channel Wise Sale', icon: Layers, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Shop channels (Retail/Wholesale) ki sale — booker performance, contribution %' },
   { key: 'reports-sku-profit', label: 'SKU Profit', icon: Coins, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Har SKU: cost, sale, profit, margin %' },
   { key: 'reports-zero-purchase', label: 'Zero Purchase', icon: ShoppingCart, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'Dead shops 30/60/90 din' },
   { key: 'reports-tax', label: 'Tax (GST/WHT)', icon: Receipt, roles: ['DISTRIBUTOR'], group: 'Reports', desc: 'GST summary & FBR annex' },

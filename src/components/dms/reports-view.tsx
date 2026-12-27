@@ -31,7 +31,7 @@ import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, Cart
 import {
   BarChart3, TrendingUp, Percent, ShoppingCart, Receipt, HandCoins, Target,
   Boxes, Users, Building2, Undo2, Store, Coins, BookLock, PackageX,
-  NotebookPen, Hourglass, MapPinned, PackageCheck, Tags, ArrowUpRight, ArrowDownRight, Minus,
+  NotebookPen, Hourglass, MapPinned, PackageCheck, Tags, Layers, ArrowUpRight, ArrowDownRight, Minus,
 } from 'lucide-react'
 import Link from 'next/link'
 import { SalesProfitTab } from './reports/sales-profit-tab'
@@ -52,6 +52,7 @@ import { AgingTab } from './reports/aging-tab'
 import { VisitsTab } from './reports/visits-tab'
 import { FillRateTab } from './reports/fill-rate-tab'
 import { BrandSaleTab } from './reports/brand-sale-tab'
+import { ChannelSaleTab } from './reports/channel-sale-tab'
 
 const COLORS = ['#059669', '#10b981', '#34d399', '#6ee7b7', '#f59e0b', '#a7f3d0']
 
@@ -59,6 +60,7 @@ const TABS = [
   { key: 'overview', label: 'Overview', icon: BarChart3 },
   { key: 'sales-profit', label: 'Sales & Profit', icon: TrendingUp },
   { key: 'brand-sale', label: 'Brand Wise Sale', icon: Tags }, // Task 157
+  { key: 'channel-sale', label: 'Channel Wise Sale', icon: Layers }, // Task 159
   { key: 'sku-profit', label: 'SKU Profit', icon: Coins },
   { key: 'zero-purchase', label: 'Zero Purchase', icon: ShoppingCart },
   { key: 'tax', label: 'Tax (GST/WHT)', icon: Receipt },
@@ -94,7 +96,7 @@ export function ReportsView({ tab: tabProp }: { tab?: string }) {
           {active && active.key !== 'overview' ? (
             <>Business ka poora hisaab — <b className="text-emerald-700">{active.label}</b> report • Pehle filters set karein, phir &quot;Report Load Karein&quot; — sirf selected data load hoga (Excel, PDF, CSV, print sab mojood)</>
           ) : (
-            'Business ka poora hisaab — 18 detailed reports • Har report filter-first hai: filters set karein, phir load karein'
+            'Business ka poora hisaab — 19 detailed reports • Har report filter-first hai: filters set karein, phir load karein'
           )}
         </p>
       </div>
@@ -104,6 +106,7 @@ export function ReportsView({ tab: tabProp }: { tab?: string }) {
         {tab === 'overview' && <OverviewTab />}
         {tab === 'sales-profit' && <SalesProfitTab />}
         {tab === 'brand-sale' && <BrandSaleTab />}
+        {tab === 'channel-sale' && <ChannelSaleTab />}
         {tab === 'sku-profit' && <SkuProfitTab />}
         {tab === 'zero-purchase' && <ZeroPurchaseTab />}
         {tab === 'tax' && <TaxTab />}
@@ -178,6 +181,7 @@ function DeltaBadge({ pct }: { pct: number | null }) {
 const QUICK_LINKS: { href: string; label: string; desc: string }[] = [
   { href: '/reports/day-book', label: 'Day Book', desc: 'Roz ka cash hisaab' },
   { href: '/reports/brand-sale', label: 'Brand Wise Sale', desc: 'Brand sale + strike rate' }, // Task 157
+  { href: '/reports/channel-sale', label: 'Channel Wise Sale', desc: 'Channel + booker performance' }, // Task 159
   { href: '/reports/aging', label: 'Aging 30/60/90', desc: 'Purana udhaar' },
   { href: '/reports/visits', label: 'Visit Compliance', desc: 'Plan vs actual' },
   { href: '/reports/fill-rate', label: 'Fill Rate', desc: 'Manga vs mila' },

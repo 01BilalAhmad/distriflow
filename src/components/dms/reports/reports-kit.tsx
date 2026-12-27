@@ -182,18 +182,18 @@ export function GateRefreshButton(props: { armed: boolean; stale: boolean; loadi
 /** Task 74 — filter dropdowns ke options (bookers + companies + cities) — halka endpoint,
  *  report page mount par ek dafa load hota hai (heavy report query ke bagair) */
 export interface SkuOption { id: string; sku: string; name: string; brand: string; company: string; inactive?: boolean } // Task 158
-export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[]; brands?: Option[]; skus?: SkuOption[] }
+export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[]; brands?: Option[]; skus?: SkuOption[]; channels?: Option[] } // Task 159 channels
 
 export function useFilterOptions(userId: string | undefined): FilterOptions {
-  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [], brands: [], skus: [] })
+  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [], brands: [], skus: [], channels: [] })
   useEffect(() => {
     if (!userId) return
     let alive = true
     Promise.resolve().then(() => {
       if (!alive) return
       return api<FilterOptions>(`/api/reports/filter-options?userId=${userId}`)
-        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [], brands: d.brands ?? [], skus: d.skus ?? [] }) })
-        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [], brands: [], skus: [] }) })
+        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [], brands: d.brands ?? [], skus: d.skus ?? [], channels: d.channels ?? [] }) })
+        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [], brands: [], skus: [], channels: [] }) })
     })
     return () => { alive = false }
   }, [userId])
@@ -300,13 +300,14 @@ export function useRangeFilter(): { range: DateRange; setRange: (r: DateRange) =
 }
 
 // ---------------- KPI cards ----------------
-export function KpiRow({ items }: { items: { label: string; value: string; sub?: string; tone?: 'emerald' | 'amber' | 'blue' | 'red' | 'slate' }[] }) {
+export function KpiRow({ items }: { items: { label: string; value: string; sub?: string; tone?: 'emerald' | 'amber' | 'blue' | 'red' | 'slate' | 'violet' }[] }) {
   const tones: Record<string, string> = {
     emerald: 'border-emerald-100 bg-emerald-50/60 text-emerald-700',
     amber: 'border-amber-100 bg-amber-50/60 text-amber-700',
     blue: 'border-blue-100 bg-blue-50/60 text-blue-700',
     red: 'border-red-100 bg-red-50/60 text-red-700',
     slate: 'border-slate-200 bg-slate-50 text-slate-700',
+    violet: 'border-violet-100 bg-violet-50/60 text-violet-700', // Task 159
   }
   return (
     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
