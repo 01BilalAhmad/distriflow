@@ -5,9 +5,18 @@ import { parseRange, cityWhere, r2 } from '@/lib/reports-kit-server'
 
 // ============================================================
 // Task 157 — BRAND WISE SALE REPORT (selective brands + strike rate + locations)
-// User: "brand wise sale nikalny wali report bnao Jahan pr hm selective brands ko
-// select kr k us ki report dykh skin us ki LPPC ECO BP Strick rate shops ka on
-// locations ya reports to bna do full accurate ho"
+// User: "brand wise sale nikalny wali report bnao Jahan pr hm selective brands
+// ko select kr k us ki report dykh skin us ki LPPC ECO BP Strick rate shops ka
+// on locations ya reports to bna do full accurate ho"
+//
+// Task 158 — SKU (PRODUCT) SELECT bhi (user: "brand main Sirf company aa rhi hy —
+// CBL ke brands Gala, Tuc, Candi, Zeera; Cadbury ke CDM Rs.20/30/50/100/150 —
+// ya products sku select krny ka option bhi chahiye"):
+//   • `skus` param — product IDs multi-select (cross-tenant validated)
+//   • SKU + brand dono selected → intersection (selected SKUs jin ke brands
+//     bhi selected hain); sirf SKUs → wohi SKUs; sirf brands → un ke sab SKUs
+//   • SKU-WISE SUMMARY section — har SKU: Qty (Ctn), Gross → TO → Returns →
+//     NET, shops, strike rate, avg/shop (brand summary ka SKU-level detail)
 //
 // Jawab do hissa:
 //   1) BRAND SUMMARY — selected (ya sab) brands ki sale: SKUs, Qty (Ctn),
@@ -15,7 +24,9 @@ import { parseRange, cityWhere, r2 } from '@/lib/reports-kit-server'
 //      lineTotal (gross − scheme − manual) − tradeOfferAmt − approved returns),
 //      shops jo brand uthayen, STRIKE RATE % (brand uthane wali shops ÷ total
 //      active shops), avg sale/shop, share %.
-//   2) SHOP-WISE MATRIX — har shop (code, city, area/address, booker) × selected
+//   2) SKU-WISE SUMMARY — scope ke har product ka poora hisaab (upar wale
+//      convention par — brand ka roll-up isme se banta hai).
+//   3) SHOP-WISE MATRIX — har shop (code, city, area/address, booker) × selected
 //      brand columns (net Rs) + total + kitne brands uthaye (n/N). Shop ki
 //      LOCATION (city + address) table mein mojood.
 //
@@ -25,6 +36,7 @@ import { parseRange, cityWhere, r2 } from '@/lib/reports-kit-server'
 // ============================================================
 
 const MATRIX_CAP = 10 // shop matrix columns (compact print) — baaqi brands "Others" col
+const SKU_CAP = 1000 // SKU rows safety cap (bohat bare catalog par bhi zinda)
 
 export async function GET(req: Request) {
   try {
@@ -41,12 +53,13 @@ export async function GET(req: Request) {
     const city = url.searchParams.get('city') || undefined
     const statusMode = url.searchParams.get('status') === 'SETTLED' ? 'SETTLED' : 'ALL'
     const selectedIds = (url.searchParams.get('brands') || '').split(',').map((s) => s.trim()).filter(Boolean)
+    const selectedSkuParams = (url.searchParams.get('skus') || '').split(',').map((s) => s.trim()).filter(Boolean) // Task 158
 
     const empty = () => Response.json({
       range: { from: from.toISOString(), to: to.toISOString() },
       statusMode,
-      summary: { totalActiveShops: 0, brandsInScope: 0, netSale: 0, returnTotal: 0, shopsServed: 0, overallStrike: 0, avgSalePerShop: 0 },
-      brandRows: [], matrixBrands: [], matrixHasOthers: false, shopRows: [],
+      summary: { totalActiveShops: 0, brandsInScope: 0, skusInScope: 0, netSale: 0, returnTotal: 0, shopsServed: 0, overallStrike: 0, avgSalePerShop: 0 },
+      brandRows: [], skuRows: [], matrixBrands: [], matrixHasOthers: false, shopRows: [],
     })
 
     // ---- tenant brands (selection validate bhi isi se — cross-tenant injection band) ----
@@ -56,16 +69,39 @@ export async function GET(req: Request) {
       orderBy: { name: 'asc' },
     })
     const brandName = new Map(tenantBrands.map((b) => [b.id, b.name]))
-    const scopeIds = selectedIds.length > 0 ? selectedIds.filter((id) => brandName.has(id)) : tenantBrands.map((b) => b.id)
-    if (scopeIds.length === 0) return empty()
 
-    // ---- products → brand map (qty cartons + SKU counts + returns mapping) ----
+    // ---- tenant products (Task 158: SKU scope resolution + brand map + UPC) ----
     const products = await db.product.findMany({
-      where: { distributorId: profileId, brandId: { in: scopeIds } },
-      select: { id: true, brandId: true, unitsPerCarton: true },
+      where: { distributorId: profileId },
+      select: {
+        id: true, sku: true, name: true, brandId: true, unitsPerCarton: true,
+        company: { select: { name: true } },
+      },
     })
     const pBrand = new Map(products.map((p) => [p.id, p.brandId]))
     const pUpc = new Map(products.map((p) => [p.id, Math.max(1, p.unitsPerCarton || 1)]))
+    const tenantSkuIds = new Set(products.map((p) => p.id))
+
+    // ---- scope resolution: SKUs (validated) → brands (validated) → intersection ----
+    const selSkuIds = selectedSkuParams.filter((id) => tenantSkuIds.has(id))
+    const selBrandIds = selectedIds.filter((id) => brandName.has(id))
+    const selSkuSet = new Set(selSkuIds)
+    const selBrandSet = new Set(selBrandIds)
+
+    let scopeProducts = products
+    if (selSkuIds.length > 0) {
+      scopeProducts = scopeProducts.filter((p) => selSkuSet.has(p.id))
+      if (selBrandIds.length > 0) scopeProducts = scopeProducts.filter((p) => selBrandSet.has(p.brandId))
+    } else if (selBrandIds.length > 0) {
+      scopeProducts = scopeProducts.filter((p) => selBrandSet.has(p.brandId))
+    }
+    if (scopeProducts.length === 0) return empty()
+
+    const scopeIds = [...new Set(scopeProducts.map((p) => p.brandId))]
+    // zero-sale rows: jab user ne KUCH select kiya ho (brands ya SKUs) to scope ke
+    // sab brands/SKUs dikhein (zero-sale bhi — "is period mein sale nahi hui" bhi
+    // jawab hai); 'Sab' view mein sirf active (bika hone wale) — warna dead ka shor
+    const showZero = selSkuIds.length > 0 || selBrandIds.length > 0
 
     // ---- sold lines (period + scope) ----
     const orders = await db.order.findMany({
@@ -98,23 +134,30 @@ export async function GET(req: Request) {
     const bAgg = new Map<string, BrandAgg>()
     for (const id of scopeIds) bAgg.set(id, { qtyPcs: 0, gross: 0, tradeOffer: 0, shops: new Set(), skus: new Set() })
 
+    // Task 158 — SKU-level agg (brand ka roll-up isi se bhi cross-check hota hai)
+    type SkuAgg = { qtyPcs: number; gross: number; tradeOffer: number; shops: Set<string> }
+    const kAgg = new Map<string, SkuAgg>()
+    for (const p of scopeProducts) kAgg.set(p.id, { qtyPcs: 0, gross: 0, tradeOffer: 0, shops: new Set() })
+
     type ShopAgg = { name: string; code: string; city: string; address: string; booker: string; vals: Map<string, number>; total: number }
     const sAgg = new Map<string, ShopAgg>()
-
-    const skuQty = new Map<string, number>() // SKU-wise pcs — carton conversion UPC se (accurate)
 
     for (const o of orders) {
       for (const it of o.items) {
         const bid = pBrand.get(it.productId)
-        if (!bid) continue // scope ke ilawa brand — skip
+        if (!bid || !kAgg.has(it.productId)) continue // scope ke ilawa product — skip
         const agg = bAgg.get(bid)!
+        const kAg = kAgg.get(it.productId)!
         const lineNet = r2(it.lineTotal - (it.tradeOfferAmt || 0))
         agg.qtyPcs += it.qty + (it.freeQty || 0)
         agg.gross = r2(agg.gross + it.lineTotal)
         agg.tradeOffer = r2(agg.tradeOffer + (it.tradeOfferAmt || 0))
         agg.shops.add(o.outletId)
         agg.skus.add(it.productId)
-        skuQty.set(it.productId, (skuQty.get(it.productId) ?? 0) + it.qty + (it.freeQty || 0))
+        kAg.qtyPcs += it.qty + (it.freeQty || 0)
+        kAg.gross = r2(kAg.gross + it.lineTotal)
+        kAg.tradeOffer = r2(kAg.tradeOffer + (it.tradeOfferAmt || 0))
+        kAg.shops.add(o.outletId)
         let s = sAgg.get(o.outletId)
         if (!s) {
           s = {
@@ -130,12 +173,14 @@ export async function GET(req: Request) {
     }
 
     const retByBrand = new Map<string, number>()
+    const retByProduct = new Map<string, number>() // Task 158 — SKU-wise returns
     let returnTotal = 0
     for (const r of returns) {
       for (const it of r.items) {
         const bid = pBrand.get(it.productId)
-        if (!bid) continue
+        if (!bid || !kAgg.has(it.productId)) continue // scope ke ilawa — skip
         retByBrand.set(bid, r2((retByBrand.get(bid) ?? 0) + (it.value || 0)))
+        retByProduct.set(it.productId, r2((retByProduct.get(it.productId) ?? 0) + (it.value || 0)))
         returnTotal = r2(returnTotal + (it.value || 0))
       }
     }
@@ -144,11 +189,13 @@ export async function GET(req: Request) {
     const totalActiveShops = await db.outlet.count({ where: { distributorId: profileId, isActive: true, ...cityWhere(city) } })
 
     const brandCtn = new Map<string, number>()
-    for (const [pid, pcs] of skuQty) {
+    for (const [pid, kAg] of kAgg) {
       const bid = pBrand.get(pid)!
-      brandCtn.set(bid, r2((brandCtn.get(bid) ?? 0) + pcs / (pUpc.get(pid) ?? 1)))
+      const ctn = kAg.qtyPcs / (pUpc.get(pid) ?? 1)
+      if (ctn !== 0) brandCtn.set(bid, r2((brandCtn.get(bid) ?? 0) + ctn))
     }
 
+    // ---- BRAND SUMMARY rows ----
     const brandRows = [...bAgg.entries()]
       .map(([id, a]) => {
         // NET = Gross − Trade Offer − Approved Returns — clamp NAHI (returns > sale
@@ -170,14 +217,39 @@ export async function GET(req: Request) {
           sharePct: 0,
         }
       })
-      // explicitly selected brands ki ZERO-sale rows bhi dikhein (user ne poochha —
-      // "is brand ki is period mein sale nahi hui" bhi jawab hai); 'Sab Brands' view
-      // mein sirf active (bika hone wale) brands — warna dead brands ka shor
-      .filter((r) => selectedIds.length > 0 || r.qtyPcs > 0 || r.gross > 0 || r.returns > 0)
+      .filter((r) => showZero || r.qtyPcs > 0 || r.gross > 0 || r.returns > 0)
       .sort((x, y) => y.net - x.net)
 
     const netTotal = r2(brandRows.reduce((t, r) => t + r.net, 0))
     for (const r of brandRows) r.sharePct = netTotal > 0 ? r2((r.net / netTotal) * 100) : 0
+
+    // ---- SKU-WISE SUMMARY rows (Task 158) ----
+    const pById = new Map(products.map((p) => [p.id, p]))
+    const skuRows = [...kAgg.entries()]
+      .map(([pid, a]) => {
+        const p = pById.get(pid)!
+        const ret = retByProduct.get(pid) ?? 0
+        const net = r2(a.gross - a.tradeOffer - ret)
+        return {
+          id: pid,
+          sku: p.sku,
+          name: p.name,
+          brand: brandName.get(p.brandId) ?? '',
+          company: p.company?.name ?? '',
+          qtyCtn: r2(a.qtyPcs / (pUpc.get(pid) ?? 1)),
+          qtyPcs: a.qtyPcs,
+          gross: a.gross,
+          tradeOffer: a.tradeOffer,
+          returns: ret,
+          net,
+          shopsBought: a.shops.size,
+          strikeRate: totalActiveShops > 0 ? r2((a.shops.size / totalActiveShops) * 100) : 0,
+          avgPerShop: a.shops.size > 0 ? r2(net / a.shops.size) : 0,
+        }
+      })
+      .filter((r) => showZero || r.qtyPcs > 0 || r.gross > 0 || r.returns > 0)
+      .sort((x, y) => y.net - x.net)
+      .slice(0, SKU_CAP)
 
     // matrix columns: net ke hisab se sab rows (zero bhi — selection order preserved)
     // → top 10 cap + Others; explicit selection mein selected brands hi hote hain
@@ -212,6 +284,7 @@ export async function GET(req: Request) {
       summary: {
         totalActiveShops,
         brandsInScope: brandRows.length,
+        skusInScope: skuRows.length,
         netSale: netTotal,
         returnTotal,
         shopsServed,
@@ -219,6 +292,7 @@ export async function GET(req: Request) {
         avgSalePerShop: shopsServed > 0 ? r2(netTotal / shopsServed) : 0,
       },
       brandRows,
+      skuRows,
       matrixBrands,
       matrixHasOthers,
       shopRows,

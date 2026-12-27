@@ -23,16 +23,31 @@ export async function GET(req: Request) {
     if (user.role !== 'DISTRIBUTOR') return jsonError('Reports sirf distributor account ke liye hain', 403)
     if (!user.profile) return jsonError('Distributor profile not found', 404)
     const profileId = user.profile.id
-    const [bookers, companies, cities, brands] = await Promise.all([
+    const [bookers, companies, cities, brands, skus] = await Promise.all([
       bookerList(profileId), companyList(profileId), cityList(profileId),
       // Task 157: brand multi-select (brand-wise sale report ke liye)
       db.brand.findMany({ where: { distributorId: profileId }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      // Task 158: SKU multi-select — products SKU+name+brand+company ke sath
+      // (user: "CBL ke brands Gala, Tuc, Candi, Zeera — CDM Rs.20/30/50... SKU select ka option bhi chahiye")
+      db.product.findMany({
+        where: { distributorId: profileId },
+        select: { id: true, sku: true, name: true, isActive: true, brand: { select: { name: true } }, company: { select: { name: true } } },
+        orderBy: [{ name: 'asc' }, { sku: 'asc' }],
+      }),
     ])
     return Response.json({
       bookers: bookers.map((b) => ({ id: b.id, label: b.name })),
       companies: companies.map((c) => ({ id: c.id, label: c.name })),
       cities: cities.map((c) => ({ id: c, label: c })),
       brands: brands.map((b) => ({ id: b.id, label: b.name })),
+      skus: skus.map((p) => ({
+        id: p.id,
+        sku: p.sku,
+        name: p.name,
+        brand: p.brand?.name ?? '',
+        company: p.company?.name ?? '',
+        inactive: !p.isActive,
+      })),
     })
   } catch (e) {
     console.error('reports/filter-options error', e)

@@ -181,18 +181,19 @@ export function GateRefreshButton(props: { armed: boolean; stale: boolean; loadi
 
 /** Task 74 — filter dropdowns ke options (bookers + companies + cities) — halka endpoint,
  *  report page mount par ek dafa load hota hai (heavy report query ke bagair) */
-export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[]; brands?: Option[] }
+export interface SkuOption { id: string; sku: string; name: string; brand: string; company: string; inactive?: boolean } // Task 158
+export interface FilterOptions { bookers: Option[]; companies: Option[]; cities?: Option[]; brands?: Option[]; skus?: SkuOption[] }
 
 export function useFilterOptions(userId: string | undefined): FilterOptions {
-  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [], brands: [] })
+  const [fopts, setFopts] = useState<FilterOptions>({ bookers: [], companies: [], cities: [], brands: [], skus: [] })
   useEffect(() => {
     if (!userId) return
     let alive = true
     Promise.resolve().then(() => {
       if (!alive) return
       return api<FilterOptions>(`/api/reports/filter-options?userId=${userId}`)
-        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [], brands: d.brands ?? [] }) })
-        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [], brands: [] }) })
+        .then((d) => { if (alive) setFopts({ bookers: d.bookers ?? [], companies: d.companies ?? [], cities: d.cities ?? [], brands: d.brands ?? [], skus: d.skus ?? [] }) })
+        .catch(() => { if (alive) setFopts({ bookers: [], companies: [], cities: [], brands: [], skus: [] }) })
     })
     return () => { alive = false }
   }, [userId])
