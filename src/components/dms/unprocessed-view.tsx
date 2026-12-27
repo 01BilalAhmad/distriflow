@@ -448,8 +448,11 @@ export function UnprocessedBillsView() {
         </div>
       </div>
 
-      <Card className="border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col">
-        <CardContent className="p-0">
+      {/* Table card — flex chain sahi: CardContent bhi min-h-0 + flex container hona chahiye
+          warna wo content se chhota nahi hota, inner overflow-auto kabhi scroll nahi karta aur
+          PC par bari table page ke neeche (h-screen overflow-hidden) tak pohanchna namumkin */}
+      <Card className="border-slate-200 shadow-sm flex-1 min-h-0 flex flex-col overflow-hidden">
+        <CardContent className="p-0 min-h-0 flex-1 flex flex-col">
           {loading ? (
             <div className="p-4 space-y-3">{[...Array(6)].map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
           ) : filtered.length === 0 ? (
@@ -509,7 +512,7 @@ export function UnprocessedBillsView() {
           overlay dialog hai — page layout se koi lena-dena nahi, internal scroll khud sambhalta hai. */}
       {expandedId && expandedOrder && (
         <Dialog open onOpenChange={(open) => { if (!open) toggleExpand(expandedOrder) }}>
-          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl lg:max-w-4xl">
+          <DialogContent className="max-h-[85vh] supports-[height:1dvh]:max-h-[90dvh] overflow-y-auto sm:max-w-2xl lg:max-w-4xl">
             <DialogHeader>
               <DialogTitle className="flex flex-wrap items-center gap-2 pr-10">
                 <PackagePlus className="h-5 w-5 shrink-0 text-emerald-600" />
