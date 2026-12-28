@@ -22,6 +22,15 @@ export async function GET(req: Request) {
     const tenantId = await getTenantIdForSalesman(user.id)
     if (!tenantId) return jsonError('You are not attached to any distributor', 403)
 
+    // Task 163 — Recovery receipt header ke liye distributor business (naam + phone).
+    // App is se receipt banata hai (jaise: AL-FALAH TRADERS / 0319-2538526).
+    const distributor = user.parentId
+      ? await db.user.findUnique({
+          where: { id: user.parentId },
+          select: { name: true, phone: true, profile: { select: { businessName: true } } },
+        })
+      : null
+
     // --- Shops (sirf APPROVED — PENDING shops alag section mein) + grouped ledger balances ---
     // Task 95 perf: pehle har shop ki POORI ledger history load hoti thi (JS agg) — ab EK groupBy
     const outlets = await db.outlet.findMany({
@@ -124,6 +133,10 @@ export async function GET(req: Request) {
     return Response.json({
       serverTime: new Date().toISOString(),
       settings: { fridayOff: pjp.fridayOff, unplannedEnabled: pjp.unplannedEnabled, allRoutesOpen: user.allRoutesOpen },
+      distributor: {
+        name: distributor?.profile?.businessName ?? distributor?.name ?? null,
+        phone: distributor?.phone ?? null,
+      },
       performance: {
         month: perfMonth,
         target: Math.round(perfTargetValue * 100) / 100,
