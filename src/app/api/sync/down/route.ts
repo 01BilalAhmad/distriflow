@@ -101,6 +101,24 @@ export async function GET(req: Request) {
     // --- Meri aaj ki recoveries pending approval count (context ke liye) ---
     const pendingRecoveries = await db.recovery.count({ where: { bookerId: user.id, status: 'PENDING' } })
 
+    // --- Task 168 — booker ki recent recoveries (aakhri 7 din) clientRef ke sath ---
+    // Admin website par ghalat recovery EDIT kare (pending/history section) → booker
+    // Sync Down dabaye → app apne device wali recovery rows OUTBOX + day-log + receipt
+    // sab par UPDATED amount/method/reference se refresh kar deta hai — phir booker
+    // receipt dobara generate kar ke shopkeeper ko WhatsApp bhej deta hai.
+    const recoveries = await db.recovery.findMany({
+      where: {
+        bookerId: user.id,
+        recoveredAt: { gte: new Date(Date.now() - 7 * 24 * 3600 * 1000) },
+        status: { notIn: ['DELETED'] },
+      },
+      select: {
+        clientRef: true, outletId: true, amount: true, method: true,
+        reference: true, note: true, recoveredAt: true, status: true, editedAmount: true,
+      },
+      orderBy: { recoveredAt: 'desc' },
+    })
+
     // --- Booker target progress (home progress bar) — current Karachi month ---
     // SalesTarget (overall row pehle, warna brand-wise ka sum) + month-to-date achieved
     // (Order.total ka sum, CANCELLED exclude) — website /api/targets jaisa hi math.
@@ -156,6 +174,20 @@ export async function GET(req: Request) {
         ordersTotal: Math.round(s.orders.reduce((a, o) => a + o.total, 0) * 100) / 100,
       })),
       pendingRecoveries,
+      // Task 168 — updated recoveries (clientRef = app outbox item id — exact match)
+      recoveries: recoveries
+        .filter((r) => r.clientRef)
+        .map((r) => ({
+          clientRef: r.clientRef as string,
+          outletId: r.outletId,
+          amount: r.amount,
+          method: r.method,
+          reference: r.reference,
+          note: r.note,
+          date: new Date(r.recoveredAt).toISOString(),
+          status: r.status,
+          edited: r.editedAmount,
+        })),
     })
   } catch (e) {
     console.error(e)
