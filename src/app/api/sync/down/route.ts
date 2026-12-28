@@ -110,6 +110,17 @@ export async function GET(req: Request) {
     const overallTarget = perfTargets.find((t) => !t.brandId)
     const perfTargetValue = overallTarget ? overallTarget.targetValue : perfTargets.reduce((s, t) => s + t.targetValue, 0)
 
+    // Task 162 — SYNC_DOWN auto-log (server-side truth): booker ne abhi route data
+    // download kiya — "Booker Sync Activity" page is se admin ko batata hai ke booker
+    // kis time active hy. Fire-safe: log fail ho to sync down kabhi fail nahi hota.
+    try {
+      await db.bookerSyncLog.create({
+        data: { userId: user.id, distributorId: tenantId, kind: 'SYNC_DOWN', source: 'SERVER' },
+      })
+    } catch (logErr) {
+      console.error('SYNC_DOWN auto-log failed (non-fatal):', logErr)
+    }
+
     return Response.json({
       serverTime: new Date().toISOString(),
       settings: { fridayOff: pjp.fridayOff, unplannedEnabled: pjp.unplannedEnabled, allRoutesOpen: user.allRoutesOpen },

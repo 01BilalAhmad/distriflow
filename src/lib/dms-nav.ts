@@ -33,6 +33,8 @@ export const VIEW_PATH: Record<ViewKey, string> = {
   // Task 144 — Field Operations ke 2 naye map pages
   'shops-map': '/shops-map',
   coverage: '/coverage',
+  // Task 162 — booker sync activity ka apna URL
+  'sync-activity': '/sync-activity',
   'field-force': '/field-force',
   schemes: '/schemes',
   returns: '/returns',

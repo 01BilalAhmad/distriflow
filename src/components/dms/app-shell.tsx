@@ -101,6 +101,8 @@ const NAV: { key: string; label: string; icon: typeof LayoutDashboard; roles: st
   { key: 'shops-map', label: 'Shops Map', icon: MapPinned, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Sab shops ki locations ek map par' },
   // Task 144 — booker-wise aaj ki shops: visit hui / miss hui / order bana ya nahi
   { key: 'coverage', label: 'Aaj ki Coverage', icon: ClipboardCheck, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Booker-wise aaj ki shops — visit, missed aur order status' },
+  // Task 162 — booker sync activity: manual sync (Sync Up/Down) ka time-record — kon market me hy
+  { key: 'sync-activity', label: 'Booker Sync Activity', icon: Activity, roles: ['DISTRIBUTOR'], group: 'Field Operations', desc: 'Kaun booker kis time market me hy — Sync Up/Down times' },
   // Business Network — company aur distribution tree
   { key: 'companies', label: 'Companies (Procurement)', icon: Building2, roles: ['DISTRIBUTOR'], group: 'Business Network', desc: 'Procurement & purchase rates' },
   { key: 'distributors', label: 'My Network', icon: Network, roles: ['DISTRIBUTOR'], group: 'Business Network', desc: 'Distribution network tree' },

@@ -58,7 +58,33 @@ model User {
   maintenanceUntil DateTime?
   maintenanceNote  String?
 
+  // Task 162 — booker manual sync activity log (SYNC_UP / SYNC_DOWN events)
+  syncLogs BookerSyncLog[]
+
   @@index([parentId])
+}
+
+// ============ BOOKER SYNC ACTIVITY (Task 162 — manual sync tracking) ============
+// User directive: "sync up / sync down ka date and time store ho aur system main upload
+// ho ta k us pr bhi action lia ja sky — kon time pr market hy kon nai".
+// Booker app (manual sync only) har sync par ye event likhti hai:
+// - SYNC_UP   = booker ne apne offline orders/visits/recoveries portal par upload kiye
+// - SYNC_DOWN = booker ne route/shops/stock ka fresh data download kiya
+// /api/sync/down successful call par server khud bhi SYNC_DOWN row likhta hai (source=SERVER)
+// — app ka apna call fail ho to bhi admin ko pata chalega ke booker market me hy.
+model BookerSyncLog {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  distributorId String?  // tenant scope (DistributorProfile id) — distributor apni team dekhta hai
+  kind          String   // SYNC_UP | SYNC_DOWN
+  source        String   @default("APP") // APP = app ne explicit bataya | SERVER = sync/down auto-log
+  queueCount    Int?     // SYNC_UP waqt kitne pending records upload hue (null = nahi bataya)
+  deviceInfo    String?  // best-effort: app version / platform
+  createdAt     DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([distributorId, createdAt])
 }
 
 // Task 127 — global system flags (single-row KV): global maintenance window + note.

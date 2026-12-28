@@ -28,6 +28,8 @@ export type ViewKey =
   // Task 144 — map section ke 2 naye pages: sab shops ka map + aaj ki coverage
   | 'shops-map'
   | 'coverage'
+  // Task 162 — booker sync activity board (kon market me hy — sync up/down times)
+  | 'sync-activity'
   | 'field-force'
   | 'schemes'
   | 'returns'
