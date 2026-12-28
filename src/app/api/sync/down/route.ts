@@ -22,8 +22,8 @@ export async function GET(req: Request) {
     const tenantId = await getTenantIdForSalesman(user.id)
     if (!tenantId) return jsonError('You are not attached to any distributor', 403)
 
-    // Task 163 — Recovery receipt header ke liye distributor business (naam + phone).
-    // App is se receipt banata hai (jaise: AL-FALAH TRADERS / 0319-2538526).
+    // Task 163/164 — Recovery receipt header ke liye distributor business
+    // (distributor ka naam + company ka naam + phone).
     const distributor = user.parentId
       ? await db.user.findUnique({
           where: { id: user.parentId },
@@ -133,8 +133,12 @@ export async function GET(req: Request) {
     return Response.json({
       serverTime: new Date().toISOString(),
       settings: { fridayOff: pjp.fridayOff, unplannedEnabled: pjp.unplannedEnabled, allRoutesOpen: user.allRoutesOpen },
+      // Task 164 — receipt ko TEEN cheezen chahiye: distributor ka naam, company ka naam,
+      // phone. Pehle sirf ek combined name tha — ab app offline bhi receipt par
+      // company header + distributor naam + dono numbers sahi dikha sakta hai.
       distributor: {
-        name: distributor?.profile?.businessName ?? distributor?.name ?? null,
+        name: distributor?.name ?? null,
+        company: distributor?.profile?.businessName ?? null,
         phone: distributor?.phone ?? null,
       },
       performance: {

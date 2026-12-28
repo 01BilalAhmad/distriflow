@@ -152,8 +152,26 @@ export async function POST(req: Request) {
       unplanned?: boolean
       // Task 85: offline sync idempotency — mobile/booker app ka temp id
       clientRef?: string
+      // Task 165: device par order KAB book hua (offline next-day sync ke liye).
+      // Booker kal offline bill likh kar aaj upload kare to bill KAL ke din ki
+      // route/Friday rules par validate hoti hai aur day-book/reports mein kal hi
+      // girti hai — sync ke din ki nahi (purana behavior data-loss jaisa tha:
+      // aaj ka dayCode aaj ki route check karta tha, kal ki planned shop 403 hoti thi).
+      bookedAt?: string
     }
     if (!outletId || !items || items.length === 0) return jsonError('Outlet and at least 1 item are required')
+
+    // Task 165 — bookedAt sanitize: device ki ghalti se bohat purani/b future date
+    // system ko kharab na kare — [7 din pehle, +5 minute] ke ilawa sab server-now hota hai.
+    const nowMs = Date.now()
+    const bookedRaw = typeof body.bookedAt === 'string' ? new Date(body.bookedAt) : null
+    const bookedAt =
+      bookedRaw &&
+      !Number.isNaN(bookedRaw.getTime()) &&
+      bookedRaw.getTime() <= nowMs + 5 * 60 * 1000 &&
+      bookedRaw.getTime() >= nowMs - 7 * 24 * 3600 * 1000
+        ? bookedRaw
+        : new Date()
 
     // Task 85: IDEMPOTENT SYNC — same clientRef dobara aaye to wahi order wapas (duplicate bill nahi banta).
     // Offline app crash/retry ke baad double-upload safe.
@@ -196,7 +214,9 @@ export async function POST(req: Request) {
         // Booker ki apni tagged shop — bill ban sakta hai, admin approval ke baad show hoga
       } else {
         const pjp = await getPjpSettings(tenantId)
-        const dayCode = karachiDayCode()
+        // Task 165: dayCode AB bookedAt ka hai (device par book hone wala din) —
+        // next-day sync par bhi bill apne asli din ke route rules se validate hoti hai
+        const dayCode = karachiDayCode(bookedAt)
         const bookerId = salesmanId ?? outlet.salesmanId ?? ''
         const inRoute = bookerId ? outletInTodayRoute(outlet, bookerId, dayCode) : false
         if (!inRoute) {
@@ -312,6 +332,9 @@ export async function POST(req: Request) {
     const order = await db.order.create({
       data: {
         orderNo: `ORD-${seq}`,
+        // Task 165: orderDate = device ka book-time (offline next-day sync bhi
+        // sahi din ke day-book/reports/dashboard mein girta hai)
+        orderDate: bookedAt,
         outletId: outlet.id,
         salesmanId: salesmanId || outlet.salesmanId,
         distributorId: outlet.distributorId,
