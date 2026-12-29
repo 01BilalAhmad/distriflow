@@ -156,7 +156,9 @@ export async function GET(req: Request) {
       // company header + distributor naam + dono numbers sahi dikha sakta hai.
       distributor: {
         name: distributor?.name ?? null,
-        company: distributor?.profile?.businessName ?? null,
+        // Task 169 — businessName khali ho to distributor ka naam hi company fallback:
+        // receipt header par hamesha koi company-level naam mojood rahe.
+        company: distributor?.profile?.businessName || distributor?.name || null,
         phone: distributor?.phone ?? null,
       },
       performance: {
