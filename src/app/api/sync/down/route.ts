@@ -101,6 +101,17 @@ export async function GET(req: Request) {
     // --- Meri aaj ki recoveries pending approval count (context ke liye) ---
     const pendingRecoveries = await db.recovery.count({ where: { bookerId: user.id, status: 'PENDING' } })
 
+    // --- Task 170 — REJECTED tags: admin ne booker ki tag ki shop reject ki ho to app ko
+    // clear pata chale ("Shop X rejected — orders cancelled" alert). Sirf naye-tere ke
+    // liye light payload: id/code/name. PENDING list se REJECTED shop khud ghataab hoti hai
+    // (filter status PENDING hai), ye section sirf MESSAGE ke liye hai.
+    const rejectedShops = await db.outlet.findMany({
+      where: { salesmanId: user.id, status: 'REJECTED' },
+      select: { id: true, code: true, name: true },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    })
+
     // --- Task 168 — booker ki recent recoveries (aakhri 7 din) clientRef ke sath ---
     // Admin website par ghalat recovery EDIT kare (pending/history section) → booker
     // Sync Down dabaye → app apne device wali recovery rows OUTBOX + day-log + receipt
@@ -176,6 +187,8 @@ export async function GET(req: Request) {
         ordersTotal: Math.round(s.orders.reduce((a, o) => a + o.total, 0) * 100) / 100,
       })),
       pendingRecoveries,
+      // Task 170 — rejected tags (booker app par alert; app seen-ids yaad rakhta hai)
+      rejectedShops,
       // Task 168 — updated recoveries (clientRef = app outbox item id — exact match)
       recoveries: recoveries
         .filter((r) => r.clientRef)

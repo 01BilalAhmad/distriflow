@@ -40,6 +40,30 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return Response.json({ outlet: { id: updated.id, code: updated.code, name: updated.name, status: updated.status }, message: 'Shop approved — ab Outlets, route aur orders mein nazar aayegi' })
     }
 
+    // ---- Task 170: REJECT action — shop REJECTED + us ke khule (CONFIRMED) orders CANCELLED ----
+    // Reject ki hui shop: Outlets/route/orders mein nahi aati, duplicate-guard scan se bhi bahar
+    // (uska phone/CNIC/NTN dobara tag ho sakta hai), booker ki app ko Sync Down se pata chalta hai.
+    if (body.action === 'REJECT') {
+      if (outlet.status === 'REJECTED') return jsonError('Ye shop pehle se reject ho chuki hai')
+      const cancelled = await db.order.updateMany({
+        where: { outletId: id, status: 'CONFIRMED' },
+        data: { status: 'CANCELLED' },
+      })
+      const updated = await db.outlet.update({
+        where: { id },
+        data: { status: 'REJECTED' },
+        select: { id: true, code: true, name: true, status: true },
+      })
+      return Response.json({
+        outlet: updated,
+        cancelledOrders: cancelled.count,
+        message:
+          cancelled.count > 0
+            ? `Shop reject — us ke ${cancelled.count} order bhi cancel kar diye gaye`
+            : 'Shop reject — is par koi khula order nahi tha',
+      })
+    }
+
     // ---- EDIT (fields) — approval se pehle aur baad dono mein allowed ----
     const b = body as {
       name?: string; ownerName?: string; ownerPhone?: string; phone?: string; address?: string

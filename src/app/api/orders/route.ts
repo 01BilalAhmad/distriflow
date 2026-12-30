@@ -142,7 +142,7 @@ export async function POST(req: Request) {
 
     const body = await req.json()
     const { outletId, salesmanId, items, notes } = body as {
-      outletId: string; salesmanId?: string; items: CalcIncomingItem[]; notes?: string
+      outletId?: string; salesmanId?: string; items: CalcIncomingItem[]; notes?: string
       discount?: { type: 'PERCENT' | 'FLAT'; value: number } | null
       // Task 82: booker app flags — GPS lazmi + unplanned gate (sirf fromBooker=true par lagta hai,
       // distributor web form is se mutasar nahi hota)
@@ -158,8 +158,12 @@ export async function POST(req: Request) {
       // girti hai — sync ke din ki nahi (purana behavior data-loss jaisa tha:
       // aaj ka dayCode aaj ki route check karta tha, kal ki planned shop 403 hoti thi).
       bookedAt?: string
+      // Task 170 — offline order on a JUST-TAGGED pending shop: outletId abhi server par
+      // nahi hota (tag queue mein hai), is liye app tag ka clientRef bhejta hai;
+      // outlet usi se resolve hota hai. outletId YA shopRef dono mein se ek lazmi.
+      shopRef?: string
     }
-    if (!outletId || !items || items.length === 0) return jsonError('Outlet and at least 1 item are required')
+    if ((!outletId && !body.shopRef) || !items || items.length === 0) return jsonError('Outlet and at least 1 item are required')
 
     // Task 165 — bookedAt sanitize: device ki ghalti se bohat purani/b future date
     // system ko kharab na kare — [7 din pehle, +5 minute] ke ilawa sab server-now hota hai.
@@ -183,7 +187,24 @@ export async function POST(req: Request) {
       }
     }
 
-    const outlet = await db.outlet.findUnique({ where: { id: outletId } })
+    // Task 170 — outlet resolution: outletId (server id) YA shopRef (tag clientRef).
+    // shopRef wala order tab banta hai jab booker ne shop tag ki aur FORAN order book kiya
+    // (offline bhi) — flush SHOP items ko pehle upload karta hai, phir ORDER; tag flush hone
+    // par app order ka outletId khud set kar deta hai. Ye shopRef path sirf network-fail
+    // fallback ke liye hai — 409 = TEMPORARY (app next Sync Up par retry karta hai, FAIL nahi).
+    const shopRef = (body.shopRef ?? '').trim()
+    let outlet = outletId ? await db.outlet.findUnique({ where: { id: outletId } }) : null
+    if (!outlet && shopRef) {
+      outlet = await db.outlet.findUnique({ where: { clientRef: shopRef } })
+      // Task 95 IDOR guard: clientRef se resolve ho to bhi order sirf tagger hi book kar sakta hai
+      if (outlet && outlet.salesmanId !== user.id) outlet = null
+    }
+    if (!outlet && shopRef) {
+      return Response.json(
+        { error: 'New shop is not uploaded yet — tap Sync Up again in a moment and the order will go through' },
+        { status: 409 },
+      )
+    }
     if (!outlet) return jsonError('Outlet not found', 404)
 
     // Task 95: tenant ownership — order sirf usi distributor tenant ke member book kar sakta hai

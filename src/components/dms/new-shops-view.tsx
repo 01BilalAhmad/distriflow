@@ -21,7 +21,7 @@ import { useDMS } from '@/lib/dms-store'
 import { api, fmtPKR, fmtDate } from '@/lib/dms-api'
 import { toast } from '@/hooks/use-toast'
 import { DAY_LIST } from '@/components/dms/outlets-view'
-import { Store, MapPin, CheckCircle2, Pencil, Clock3, ShoppingBag, User, Phone, Loader2, RefreshCw } from 'lucide-react'
+import { Store, MapPin, CheckCircle2, Pencil, Clock3, ShoppingBag, User, Phone, Loader2, RefreshCw, XCircle } from 'lucide-react'
 
 interface NewShopDTO {
   id: string
@@ -58,6 +58,7 @@ export function NewShopsView() {
   const [tab, setTab] = useState<'pending' | 'approved'>('pending')
   const [editShop, setEditShop] = useState<NewShopDTO | null>(null)
   const [approving, setApproving] = useState<string | null>(null)
+  const [rejecting, setRejecting] = useState<string | null>(null)
 
   async function load() {
     if (!user) return
@@ -84,6 +85,22 @@ export function NewShopsView() {
     } catch (e) {
       toast({ title: 'Approve failed', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })
       setApproving(null)
+    }
+  }
+
+  // Task 170 — REJECT: shop REJECTED + us ke khule orders CANCELLED (two-tap confirm, approve jaisa)
+  async function reject(shop: NewShopDTO) {
+    if (!user) return
+    if (rejecting !== shop.id) { setRejecting(shop.id); setTimeout(() => setRejecting((v) => (v === shop.id ? null : v)), 3000); return }
+    setRejecting(shop.id)
+    try {
+      const r = await api<{ message: string; cancelledOrders: number }>(`/api/new-shops/${shop.id}`, { method: 'PATCH', body: JSON.stringify({ userId: user.id, action: 'REJECT' }) })
+      toast({ title: `Shop Rejected — ${shop.name}`, description: r.message })
+      setRejecting(null)
+      load()
+    } catch (e) {
+      toast({ title: 'Reject failed', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })
+      setRejecting(null)
     }
   }
 
@@ -156,9 +173,14 @@ export function NewShopsView() {
                     <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
                   </Button>
                   {s.status === 'PENDING' && (
-                    <Button size="sm" onClick={() => approve(s)} className={`h-8 ${approving === s.id ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
-                      {approving === s.id ? <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Pakka Approve?</> : <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve</>}
-                    </Button>
+                    <>
+                      <Button size="sm" onClick={() => approve(s)} className={`h-8 ${approving === s.id ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
+                        {approving === s.id ? <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Pakka Approve?</> : <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve</>}
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => reject(s)} className="h-8 border-red-300 text-red-600 hover:bg-red-50">
+                        {rejecting === s.id ? <><XCircle className="h-3.5 w-3.5 mr-1" /> Pakka Reject?</> : <><XCircle className="h-3.5 w-3.5 mr-1" /> Reject</>}
+                      </Button>
+                    </>
                   )}
                 </div>
               </div>
@@ -187,7 +209,7 @@ export function NewShopsView() {
                   <p className="text-[11px] text-slate-600 leading-snug">
                     {s.status === 'PENDING' ? 'Is shop par ' : 'Is shop par ab tak '}
                     <b>{s.ordersCount} orders / {fmtPKR(s.ordersTotal)}</b> book ho chuke hain{s.orderNos.length > 0 ? ` (${s.orderNos.join(', ')}${s.ordersCount > s.orderNos.length ? '...' : ''})` : ''}
-                    {s.status === 'PENDING' ? ' — approve hone par billing reports mein nazar aayenge' : ''}
+                    {s.status === 'PENDING' ? ' — approve hone par billing mein aayenge, REJECT karne par ye orders CANCEL ho jayenge' : ''}
                   </p>
                 </div>
               )}

@@ -58,6 +58,39 @@ export async function POST(req: Request) {
       }
     }
 
+    // Task 170 — DUPLICATE GUARD: phone / CNIC / NTN agar kisi doosri shop (APPROVED ya PENDING)
+    // par pehle se mojood hai to nayi shop ADD NAHI hoti — 409 ke sath clear indicator ke KIS
+    // field ki duplicate hai aur KIS shop par hai. (REJECTED shops scan se bahar — unka
+    // number/CNIC dobara istemal ho sakta hai. Idempotent clientRef re-tag upar hi pehle
+    // handle hota hai, is liye apni hi shop se compare ka risk nahi.)
+    const digits = (v: string) => v.replace(/\D+/g, '')
+    const ntnKey = (v: string) => v.replace(/[^0-9A-Za-z]/g, '').toUpperCase()
+    const phoneKey = digits(String(ownerPhone)).slice(-10)
+    const cnicKey = cnic ? digits(String(cnic)) : ''
+    const ntnKeyV = ntn ? ntnKey(String(ntn)) : ''
+    if (phoneKey.length >= 9 || cnicKey.length >= 5 || ntnKeyV) {
+      const peers = await db.outlet.findMany({
+        where: { distributorId: tenantId, status: { not: 'REJECTED' } },
+        select: { code: true, name: true, status: true, phone: true, cnic: true, ntn: true },
+      })
+      const dupJson = (field: string, o: { code: string; name: string; status: string }) =>
+        Response.json(
+          {
+            error: `Duplicate ${field} — "${o.name}" (${o.code}, ${o.status}) par yehi ${field} pehle se mojood hai. Shop add nahi hui — details check kar ke dobara koshish karein.`,
+            duplicateField: field,
+          },
+          { status: 409 },
+        )
+      for (const o of peers) {
+        const oPhone = digits(o.phone ?? '').slice(-10)
+        if (phoneKey.length >= 9 && oPhone.length >= 9 && oPhone === phoneKey) return dupJson('phone number', o)
+        const oCnic = digits(o.cnic ?? '')
+        if (cnicKey.length >= 5 && oCnic.length >= 5 && oCnic === cnicKey) return dupJson('CNIC', o)
+        const oNtn = ntnKey(o.ntn ?? '')
+        if (ntnKeyV && oNtn && oNtn === ntnKeyV) return dupJson('NTN', o)
+      }
+    }
+
     const count = await db.outlet.count()
     const code = `OUT-${1005 + (count + 1) * 5}`
     // Task 92: channel ab tenant ki shop-categories list se validate hota hai (case-insensitive) —
