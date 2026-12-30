@@ -29,11 +29,13 @@ export async function POST(req: Request) {
     if (user.role !== 'SALESMAN') return jsonError('Only an order booker can tag a new shop', 403)
 
     const body = await req.json()
-    const { clientRef, name, address, city, ownerName, ownerPhone, cnic, ntn, channel, lat, lng } = body as {
+    const { clientRef, name, address, city, ownerName, ownerPhone, cnic, ntn, channel, lat, lng, visitDays } = body as {
       userId?: string // legacy — IGNORE
       clientRef?: string; name?: string; address?: string; city?: string
       ownerName?: string; ownerPhone?: string; cnic?: string; ntn?: string; channel?: string
       lat?: number; lng?: number
+      // Task 171 — booker selects which day(s) this shop is attempted on (MON..SUN)
+      visitDays?: string
     }
     if (!name || !String(name).trim()) return jsonError('Shop name is required')
     if (!address || !String(address).trim()) return jsonError('Shop address is required')
@@ -48,6 +50,18 @@ export async function POST(req: Request) {
     if (!Number.isFinite(latN) || !Number.isFinite(lngN) || Math.abs(latN) > 90 || Math.abs(lngN) > 180) {
       return jsonError('GPS capture is required — a new shop cannot be tagged without location. Turn location ON and try again')
     }
+
+    // Task 171 — VISIT DAY(S) from the booker: comma list of MON..SUN. Sanitized —
+    // unknown tokens dropped; empty result = every-day shop (same as legacy tags).
+    const DAY_TOKENS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const
+    const cleanVisitDays = Array.from(
+      new Set(
+        String(visitDays ?? '')
+          .split(',')
+          .map((d) => d.trim().toUpperCase().slice(0, 3))
+          .filter((d): d is (typeof DAY_TOKENS)[number] => (DAY_TOKENS as readonly string[]).includes(d)),
+      ),
+    ).join(',')
 
     // Idempotent sync — same clientRef pehle se server par ho to wahi shop wapas
     const ref = (clientRef ?? '').trim()
@@ -76,8 +90,13 @@ export async function POST(req: Request) {
       const dupJson = (field: string, o: { code: string; name: string; status: string }) =>
         Response.json(
           {
-            error: `Duplicate ${field} — "${o.name}" (${o.code}, ${o.status}) par yehi ${field} pehle se mojood hai. Shop add nahi hui — details check kar ke dobara koshish karein.`,
+            // Task 171 — professional English + structured detail: the app shows this exact
+            // reason in the Sync Up result modal and on the failed tag row.
+            error:
+              `Shop not uploaded — duplicate ${field}. "${o.name}" (${o.code}, ${o.status}) already has the same ${field}. ` +
+              `Edit this tag with the correct details, or remove it if the shop already exists in the system.`,
             duplicateField: field,
+            existingShop: { code: o.code, name: o.name, status: o.status },
           },
           { status: 409 },
         )
@@ -117,6 +136,8 @@ export async function POST(req: Request) {
       status: 'PENDING',
       clientRef: ref || null,
       taggedByName: user.name,
+      // Task 171 — booker-selected visit day(s) (MON..SUN comma list; '' = every day)
+      visitDays: cleanVisitDays,
     }
     const createTagged = (c4: string) => db.outlet.create({ data: { ...outletData, code4: c4 } })
     let code4 = padCode4(Math.min((await currentMaxCode4(db)) + 1, CODE4_MAX))

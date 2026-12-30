@@ -152,7 +152,7 @@ export function NewShopsView() {
         {!loading && list.length === 0 && (
           <Card><CardContent className="py-12 text-center">
             <Store className="h-8 w-8 mx-auto text-slate-300 mb-2" />
-            <p className="text-sm font-medium text-slate-500">{tab === 'pending' ? 'Koi pending shop nahi — booker abhi koi nayi shop tag nahi ki' : 'Abhi tak koi booker-tagged shop approve nahi hui'}</p>
+            <p className="text-sm font-medium text-slate-500">{tab === 'pending' ? 'No pending shop — the bookers have not tagged any new shop yet' : 'No booker-tagged shop has been approved yet'}</p>
           </CardContent></Card>
         )}
         {list.map((s) => (
@@ -175,10 +175,10 @@ export function NewShopsView() {
                   {s.status === 'PENDING' && (
                     <>
                       <Button size="sm" onClick={() => approve(s)} className={`h-8 ${approving === s.id ? 'bg-amber-500 hover:bg-amber-600' : 'bg-emerald-600 hover:bg-emerald-700'}`}>
-                        {approving === s.id ? <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Pakka Approve?</> : <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve</>}
+                        {approving === s.id ? <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Confirm Approve?</> : <><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve</>}
                       </Button>
                       <Button size="sm" variant="outline" onClick={() => reject(s)} className="h-8 border-red-300 text-red-600 hover:bg-red-50">
-                        {rejecting === s.id ? <><XCircle className="h-3.5 w-3.5 mr-1" /> Pakka Reject?</> : <><XCircle className="h-3.5 w-3.5 mr-1" /> Reject</>}
+                        {rejecting === s.id ? <><XCircle className="h-3.5 w-3.5 mr-1" /> Confirm Reject?</> : <><XCircle className="h-3.5 w-3.5 mr-1" /> Reject</>}
                       </Button>
                     </>
                   )}
@@ -195,11 +195,11 @@ export function NewShopsView() {
                 {s.lat != null && s.lng != null && (
                   <p className="text-slate-600 flex items-center gap-1.5 col-span-1 sm:col-span-2">
                     <MapPin className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> GPS: <b className="text-slate-800 font-mono">{s.lat.toFixed(5)}, {s.lng.toFixed(5)}</b>
-                    <span className="text-[10px] text-slate-400">(booker ne shop par tag ki)</span>
+                    <span className="text-[10px] text-slate-400">(tagged by the booker at the shop)</span>
                   </p>
                 )}
                 <p className="text-slate-600 flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-slate-400 shrink-0" /> Tagged: {fmtDate(s.createdAt)}{s.taggedByName ? ` — ${s.taggedByName}` : ''}</p>
-                <p className="text-slate-600">Visit days: <b className="text-slate-800">{s.visitDays ? s.visitDays.replaceAll(',', ', ') : 'Roz'}</b></p>
+                <p className="text-slate-600">Visit days: <b className="text-slate-800">{s.visitDays ? s.visitDays.replaceAll(',', ', ') : 'Every day'}</b></p>
               </div>
 
               {/* Orders jo is shop par book hue (approve tak hidden) */}
@@ -207,9 +207,9 @@ export function NewShopsView() {
                 <div className="mt-2.5 rounded-lg bg-slate-50 border border-slate-200 p-2.5 flex items-center gap-2">
                   <ShoppingBag className="h-4 w-4 text-slate-400 shrink-0" />
                   <p className="text-[11px] text-slate-600 leading-snug">
-                    {s.status === 'PENDING' ? 'Is shop par ' : 'Is shop par ab tak '}
-                    <b>{s.ordersCount} orders / {fmtPKR(s.ordersTotal)}</b> book ho chuke hain{s.orderNos.length > 0 ? ` (${s.orderNos.join(', ')}${s.ordersCount > s.orderNos.length ? '...' : ''})` : ''}
-                    {s.status === 'PENDING' ? ' — approve hone par billing mein aayenge, REJECT karne par ye orders CANCEL ho jayenge' : ''}
+                    {s.status === 'PENDING' ? 'On this shop, ' : 'On this shop so far, '}
+                    <b>{s.ordersCount} order{s.ordersCount > 1 ? 's' : ''} / {fmtPKR(s.ordersTotal)}</b> booked{s.orderNos.length > 0 ? ` (${s.orderNos.join(', ')}${s.ordersCount > s.orderNos.length ? '...' : ''})` : ''}
+                    {s.status === 'PENDING' ? ' — bills appear in billing after approval; rejecting the shop cancels these orders' : ''}
                   </p>
                 </div>
               )}
@@ -252,7 +252,7 @@ function EditNewShopDialog({ shop, onClose, onSaved }: { shop: NewShopDTO; onClo
 
   async function save() {
     if (!user) return
-    if (!form.name.trim()) { toast({ title: 'Shop ka naam lazmi hai', variant: 'destructive' }); return }
+    if (!form.name.trim()) { toast({ title: 'Shop name is required', variant: 'destructive' }); return }
     setSaving(true)
     try {
       await api(`/api/new-shops/${shop.id}`, {
@@ -277,7 +277,7 @@ function EditNewShopDialog({ shop, onClose, onSaved }: { shop: NewShopDTO; onClo
         <DialogHeader>
           <DialogTitle className="flex items-center gap-1.5"><Pencil className="h-4 w-4 text-emerald-600" /> Edit Shop — {shop.name}</DialogTitle>
           <DialogDescription>
-            {shop.status === 'PENDING' ? 'Approve se pehle sab details theek kar lein — phir approve karein' : 'Approved shop bhi edit ho sakti hai'}
+            {shop.status === 'PENDING' ? 'Fix the details before approval, then approve the shop' : 'Approved shops can be edited here as well'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">

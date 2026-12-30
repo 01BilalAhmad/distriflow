@@ -92,7 +92,7 @@ export async function GET(req: Request) {
       where: { salesmanId: user.id, status: 'PENDING' },
       select: {
         id: true, code: true, name: true, address: true, city: true, channel: true,
-        ownerName: true, phone: true, cnic: true, ntn: true, lat: true, lng: true, createdAt: true,
+        ownerName: true, phone: true, cnic: true, ntn: true, lat: true, lng: true, visitDays: true, createdAt: true,
         orders: { select: { total: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -182,6 +182,8 @@ export async function GET(req: Request) {
       pendingShops: pendingShops.map((s) => ({
         id: s.id, code: s.code, name: s.name, address: s.address, city: s.city, channel: s.channel,
         ownerName: s.ownerName, phone: s.phone, cnic: s.cnic, ntn: s.ntn, lat: s.lat, lng: s.lng,
+        // Task 171 — booker-selected visit day(s) ride along (app shows the day on the pending row)
+        visitDays: s.visitDays ?? '',
         createdAt: new Date(s.createdAt).toISOString(),
         ordersCount: s.orders.length,
         ordersTotal: Math.round(s.orders.reduce((a, o) => a + o.total, 0) * 100) / 100,

@@ -25,7 +25,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const user = auth.user
     const mb = megaBlocked(user.role)
     if (mb) return mb
-    if (user.role !== 'DISTRIBUTOR' || !user.profile) return jsonError('Sirf distributor shop edit/approve kar sakta hai', 403)
+    if (user.role !== 'DISTRIBUTOR' || !user.profile) return jsonError('Only the distributor can approve or edit shops', 403)
 
     const { id } = await params
     const body = await req.json() as { userId?: string; action?: string } // userId legacy — IGNORE
@@ -35,16 +35,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     // ---- APPROVE action ----
     if (body.action === 'APPROVE') {
-      if (outlet.status === 'APPROVED') return jsonError('Ye shop pehle se approved hai')
+      if (outlet.status === 'APPROVED') return jsonError('This shop is already approved')
       const updated = await db.outlet.update({ where: { id }, data: { status: 'APPROVED' } })
-      return Response.json({ outlet: { id: updated.id, code: updated.code, name: updated.name, status: updated.status }, message: 'Shop approved — ab Outlets, route aur orders mein nazar aayegi' })
+      return Response.json({ outlet: { id: updated.id, code: updated.code, name: updated.name, status: updated.status }, message: 'Shop approved — it now appears in Outlets, route and orders' })
     }
 
     // ---- Task 170: REJECT action — shop REJECTED + us ke khule (CONFIRMED) orders CANCELLED ----
     // Reject ki hui shop: Outlets/route/orders mein nahi aati, duplicate-guard scan se bhi bahar
     // (uska phone/CNIC/NTN dobara tag ho sakta hai), booker ki app ko Sync Down se pata chalta hai.
     if (body.action === 'REJECT') {
-      if (outlet.status === 'REJECTED') return jsonError('Ye shop pehle se reject ho chuki hai')
+      if (outlet.status === 'REJECTED') return jsonError('This shop is already rejected')
       const cancelled = await db.order.updateMany({
         where: { outletId: id, status: 'CONFIRMED' },
         data: { status: 'CANCELLED' },
@@ -59,8 +59,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         cancelledOrders: cancelled.count,
         message:
           cancelled.count > 0
-            ? `Shop reject — us ke ${cancelled.count} order bhi cancel kar diye gaye`
-            : 'Shop reject — is par koi khula order nahi tha',
+            ? `Shop rejected — its ${cancelled.count} open order${cancelled.count > 1 ? 's were' : ' was'} cancelled too`
+            : 'Shop rejected — no open order was on this shop',
       })
     }
 
@@ -99,10 +99,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (b.lat != null && Number.isFinite(Number(b.lat)) && Math.abs(Number(b.lat)) <= 90) data.lat = Number(b.lat)
     if (b.lng != null && Number.isFinite(Number(b.lng)) && Math.abs(Number(b.lng)) <= 180) data.lng = Number(b.lng)
 
-    if (Object.keys(data).length === 0) return jsonError('Edit ke liye koi valid field nahi mila')
+    if (Object.keys(data).length === 0) return jsonError('No valid field to edit')
 
     const updated = await db.outlet.update({ where: { id }, data, select: { id: true, code: true, name: true, status: true } })
-    return Response.json({ outlet: updated, message: 'Shop update ho gayi' })
+    return Response.json({ outlet: updated, message: 'Shop updated' })
   } catch (e) {
     console.error(e)
     return jsonError('Shop update failed', 500)
