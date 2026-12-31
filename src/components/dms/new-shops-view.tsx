@@ -46,6 +46,8 @@ interface NewShopDTO {
   ordersCount: number
   ordersTotal: number
   orderNos: string[]
+  // Task 172: per-bill scheme/discount breakdown (approval screen par transparent money math)
+  ordersDetail?: { orderNo: string; status: string; itemCount: number; subtotal: number; schemeDiscount: number; manualDiscount: number; total: number }[]
   balance: number
 }
 
@@ -166,7 +168,7 @@ export function NewShopsView() {
                       {s.status === 'PENDING' ? 'PENDING APPROVAL' : 'APPROVED'}
                     </Badge>
                   </p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">{s.code} • {s.channel} • {s.city} • Credit {s.creditDays} din</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{s.code} • {s.channel} • {s.city} • Credit {s.creditDays} day{s.creditDays === 1 ? '' : 's'}</p>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <Button variant="outline" size="sm" className="h-8 border-slate-300 text-slate-700" onClick={() => setEditShop(s)}>
@@ -204,13 +206,34 @@ export function NewShopsView() {
 
               {/* Orders jo is shop par book hue (approve tak hidden) */}
               {s.ordersCount > 0 && (
-                <div className="mt-2.5 rounded-lg bg-slate-50 border border-slate-200 p-2.5 flex items-center gap-2">
-                  <ShoppingBag className="h-4 w-4 text-slate-400 shrink-0" />
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    {s.status === 'PENDING' ? 'On this shop, ' : 'On this shop so far, '}
-                    <b>{s.ordersCount} order{s.ordersCount > 1 ? 's' : ''} / {fmtPKR(s.ordersTotal)}</b> booked{s.orderNos.length > 0 ? ` (${s.orderNos.join(', ')}${s.ordersCount > s.orderNos.length ? '...' : ''})` : ''}
-                    {s.status === 'PENDING' ? ' — bills appear in billing after approval; rejecting the shop cancels these orders' : ''}
-                  </p>
+                <div className="mt-2.5 rounded-lg bg-slate-50 border border-slate-200 p-2.5">
+                  <div className="flex items-center gap-2">
+                    <ShoppingBag className="h-4 w-4 text-slate-400 shrink-0" />
+                    <p className="text-[11px] text-slate-600 leading-snug">
+                      {s.status === 'PENDING' ? 'On this shop, ' : 'On this shop so far, '}
+                      <b>{s.ordersCount} order{s.ordersCount > 1 ? 's' : ''} / {fmtPKR(s.ordersTotal)}</b> booked{s.orderNos.length > 0 ? ` (${s.orderNos.join(', ')}${s.ordersCount > s.orderNos.length ? '...' : ''})` : ''}
+                      {s.status === 'PENDING' ? ' — bills appear in billing after approval; rejecting the shop cancels these orders' : ''}
+                    </p>
+                  </div>
+                  {/* Task 172: har bill ka breakdown — Subtotal / Scheme / Discount / Bill total */}
+                  {(s.ordersDetail ?? []).length > 0 && (
+                    <div className="mt-2 space-y-1 border-t border-slate-200 pt-2">
+                      {s.ordersDetail!.map((o) => (
+                        <div key={o.orderNo} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px]">
+                          <span className="font-semibold text-slate-700 font-mono">{o.orderNo}</span>
+                          <span className="text-slate-500">{o.itemCount} item{o.itemCount === 1 ? '' : 's'}</span>
+                          <span className="text-slate-500">Subtotal <b className="text-slate-700">{fmtPKR(o.subtotal)}</b></span>
+                          <span className={o.schemeDiscount > 0 ? 'text-emerald-700' : 'text-slate-400'}>
+                            Scheme {o.schemeDiscount > 0 ? <b>−{fmtPKR(o.schemeDiscount)}</b> : 'not applied'}
+                          </span>
+                          <span className={o.manualDiscount > 0 ? 'text-emerald-700' : 'text-slate-400'}>
+                            Discount {o.manualDiscount > 0 ? <b>−{fmtPKR(o.manualDiscount)}</b> : 'none'}
+                          </span>
+                          <span className="text-slate-700">Bill <b>{fmtPKR(o.total)}</b></span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>
@@ -264,7 +287,7 @@ function EditNewShopDialog({ shop, onClose, onSaved }: { shop: NewShopDTO; onClo
           creditDays: Number(form.creditDays) || 7, visitDays: form.visitDays.join(','),
         }),
       })
-      toast({ title: 'Shop Updated ✓', description: `${form.name} — tamam details save ho gayi` })
+      toast({ title: 'Shop Updated ✓', description: `${form.name} — all details saved. If the channel or NTN changed, open bills were recalculated automatically.` })
       onSaved()
     } catch (e) {
       toast({ title: 'Save failed', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })

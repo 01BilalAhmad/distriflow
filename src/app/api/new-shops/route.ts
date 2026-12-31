@@ -17,7 +17,7 @@ type ShopRow = {
   lat: number | null; lng: number | null; status: string; creditDays: number; visitDays: string
   taggedByName: string | null; clientRef: string | null; createdAt: Date
   salesman: { name: string } | null
-  orders: { total: number; orderNo: string; status: string }[]
+  orders: { total: number; orderNo: string; status: string; subtotal: number; schemeDiscount: number; manualDiscount: number; _count: { items: number } }[]
   ledgerEntries: { type: string; amount: number }[]
 }
 
@@ -26,7 +26,9 @@ const baseSelect = {
   channel: true, cnic: true, ntn: true, lat: true, lng: true, status: true, creditDays: true,
   visitDays: true, taggedByName: true, clientRef: true, createdAt: true,
   salesman: { select: { name: true } },
-  orders: { select: { total: true, orderNo: true, status: true } },
+  // Task 172: approval screen par har bill ka scheme/discount breakdown — admin ko approve se
+  // pehle nazar aata hai ke scheme lagi ya nahi (channel/filer scope ka masla pehle hi pakra jaye)
+  orders: { select: { total: true, orderNo: true, status: true, subtotal: true, schemeDiscount: true, manualDiscount: true, _count: { select: { items: true } } } },
   ledgerEntries: { select: { type: true, amount: true } },
 } as const
 
@@ -42,6 +44,15 @@ function toDTO(o: ShopRow) {
     ordersCount: o.orders.length,
     ordersTotal: Math.round(o.orders.reduce((a, x) => a + x.total, 0) * 100) / 100,
     orderNos: o.orders.slice(0, 5).map((x) => x.orderNo),
+    ordersDetail: o.orders.slice(0, 5).map((x) => ({
+      orderNo: x.orderNo,
+      status: x.status,
+      itemCount: x._count.items,
+      subtotal: Math.round(x.subtotal * 100) / 100,
+      schemeDiscount: Math.round(x.schemeDiscount * 100) / 100,
+      manualDiscount: Math.round(x.manualDiscount * 100) / 100,
+      total: Math.round(x.total * 100) / 100,
+    })),
     balance: Math.round((debit - credit) * 100) / 100,
   }
 }
