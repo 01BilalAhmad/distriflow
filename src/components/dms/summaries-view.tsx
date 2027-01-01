@@ -510,13 +510,16 @@ function InvoiceDialog({ invoiceId, returns = [], onClose }: { invoiceId: string
         {data && (
           <>
             <div className="flex-1 min-h-0 overflow-y-auto">
-              <Table className="min-w-[420px]">
+              <Table className="min-w-[540px]">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Product</TableHead>
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">Free</TableHead>
                     <TableHead className="text-right">Rate</TableHead>
+                    {/* Task 174: per-SKU Trade Offer column — TO kis SKU par kata nazar aaye
+                        (pehle sirf bill ke nichy wale hisse mein total dikhta tha) */}
+                    <TableHead className="text-right">Trade Offer</TableHead>
                     <TableHead className="text-right">Line Total</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -530,6 +533,8 @@ function InvoiceDialog({ invoiceId, returns = [], onClose }: { invoiceId: string
                       <TableCell className="text-right">{it.qty}</TableCell>
                       <TableCell className="text-right">{it.freeQty > 0 ? <span className="text-emerald-600 font-semibold">+{it.freeQty}</span> : '—'}</TableCell>
                       <TableCell className="text-right text-xs">{fmtPKR(it.rate)}</TableCell>
+                      {/* Task 174: isi SKU ka booked TO snapshot — violet = trade offer color jaisa baqi UI mein */}
+                      <TableCell className="text-right text-xs">{(it.tradeOfferAmt ?? 0) > 0 ? <span className="text-violet-600 font-medium">- {fmtPKR(it.tradeOfferAmt ?? 0)}</span> : '—'}</TableCell>
                       <TableCell className="text-right font-semibold">{fmtPKR(it.lineTotal)}</TableCell>
                     </TableRow>
                   ))}

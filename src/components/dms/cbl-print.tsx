@@ -649,6 +649,9 @@ export function CblInvoiceDoc({ inv }: { inv: InvoiceData; gst?: { enabled: bool
   addCol([...rows2.map((r) => fmtCell(r.it.lineTotal, 2)), fmtCell(S.net, 2)], 'Net Amount (Excluding Sales Tax)', 'net')
   addCol([...rows2.map((r) => fmt2(r.gst)), fmt2(S.gst)], 'Sales Tax', 'st')
   addCol([...rows2.map((r) => fmt2(r.adv)), fmt2(S.adv)], 'Advance Tax 236H', 'adv')
+  // Task 174: per-SKU Trade Offer column — kaunse SKU par TO kata wo row par hi nazar aaye
+  // (pehle sirf nichy wale summary box mein total 'Less: Trade Offer' dikhta tha)
+  addCol([...rows2.map((r) => fmtCell(r.to, 2)), fmtCell(S.to, 2)], 'Trade Offer', 'to')
   addCol([...rows2.map((r) => fmtCell(r.incl, 2)), fmtCell(S.incl, 2)], 'Amount Inclusive of All Tax', 'incl')
   // WATER-FILLING: har column apna CONTENT need pakka leta hai (glyph-measured), bachi hui
   // jagah (TABLE_W − Σneed) data-bhooke columns ko milti hai (lambi value = zyada hissa).
@@ -744,6 +747,7 @@ export function CblInvoiceDoc({ inv }: { inv: InvoiceData; gst?: { enabled: bool
               <th>Net Amount (Excluding Sales Tax)</th>
               <th>Sales Tax</th>
               <th>Advance Tax 236H</th>
+              <th>Trade Offer</th>
               <th>Amount Inclusive of All Tax</th>
             </tr>
           </thead>
@@ -761,6 +765,7 @@ export function CblInvoiceDoc({ inv }: { inv: InvoiceData; gst?: { enabled: bool
                 <M v={r.it.lineTotal} fit={fitOf('net')} />
                 <M v={r.gst} fit={fitOf('st')} />
                 <M v={r.adv} fit={fitOf('adv')} />
+                <M v={r.to} fit={fitOf('to')} />
                 <M v={r.incl} fit={fitOf('incl')} />
               </tr>
             ))}
@@ -776,6 +781,7 @@ export function CblInvoiceDoc({ inv }: { inv: InvoiceData; gst?: { enabled: bool
               <M v={S.net} fit={fitOf('net')} />
               <M v={S.gst} fit={fitOf('st')} />
               <M v={S.adv} fit={fitOf('adv')} />
+              <M v={S.to} fit={fitOf('to')} />
               <M v={S.incl} fit={fitOf('incl')} />
             </tr>
           </tbody>
