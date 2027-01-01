@@ -12,14 +12,16 @@ import { parseRange, unitCostMap, bookerList, companyList, cityWhere, r2 } from 
 //   Net Sales     = Σ (lineTotal − tradeOfferAmt) — TRUE net: gross − discounts
 //                   − trade offer (dukanko di gayi TO asal revenue kamati hai)
 //   Returns       = APPROVED SaleReturn items (period) — value eff-rate par
-//   COGS          = (qty + freeQty − retQty) × weighted-avg NET unit cost
-//                   ((netAmount − tradeOffer)/units; free units ki cost bhi —
+//   COGS          = (qty + freeQty − retQty) × weighted-avg PAYABLE unit cost
+//                   (amountInclusive/units = net − tradeOffer + GST + advance tax
+//                   — invoice ka 'Net Invoice Amount'; free units ki cost bhi —
 //                   wo maal kharida tha, sale 0)
-//   Profit (Self) = NET Sale after returns − NET COGS   [sab khud bear — net vs net]
+//   Profit (Self) = NET Sale after returns − PAYABLE COGS
 //   Claim Potential = discounts + trade offer     [company claim ho to]
 //   Profit (Claim)= Profit (Self) + Claim Potential
-// Cost basis: purchase invoices ka weighted avg ((netAmount − tradeOffer)/units) —
-// trade price NAHI (asal kharcha company invoice ka hai, scheme wapas minus).
+// Cost basis: purchase invoices ka weighted avg (amountInclusive/units) —
+// trade price NAHI (asal kharcha = POORA paisa jo company ko diya: net − TO
+// + GST + advance tax 236H). Purani lines par legacy (netAmount − TO) fallback.
 // ============================================================
 
 export async function GET(req: Request) {

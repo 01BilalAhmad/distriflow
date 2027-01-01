@@ -111,7 +111,7 @@ export function InventoryView() {
             <div>
               <p className="text-sm text-slate-500">Stock Value (Cost)</p>
               <p className="text-2xl font-bold text-slate-900">{fmtPKR(data.summary.totalValue)}</p>
-              <p className="text-[11px] text-slate-400">Trade price par: {fmtPKR(data.summary.totalTradeValue)}</p>
+              <p className="text-[11px] text-slate-400">Asal payable (GST + Adv Tax shamil) • Trade price par: {fmtPKR(data.summary.totalTradeValue)}</p>
             </div>
             <PackageSearch className="h-9 w-9 text-teal-600 bg-teal-100 rounded-xl p-2" />
           </CardContent>

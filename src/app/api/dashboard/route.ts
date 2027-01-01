@@ -175,7 +175,8 @@ export async function GET(req: Request) {
     const cashToday = r2(collectionsTodayAgg._sum.amount ?? 0)
 
     // stock value + low stock (pcs base, 30-carton threshold)
-    // Task 176: Stock Value COST basis — weighted-avg purchase cost (Purchase Entry bills se) ->
+    // Task 176+177: Stock Value COST basis — weighted-avg PAYABLE cost (amountInclusive =
+    // net − discount − trade offer + GST + advance tax = 'Net Invoice Amount') ->
     // product.purchasePrice -> tradePrice fallback. Inventory page jaisa hi (numbers match).
     const costMap = tenantId ? await unitCostMap(tenantId, new Date()) : new Map<string, number>()
     const stockValue = r2(batches.reduce((s, b) => {

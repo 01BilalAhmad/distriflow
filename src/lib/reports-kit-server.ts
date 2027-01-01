@@ -47,25 +47,31 @@ export function parseRange(url: URL): Range {
   return { from, to }
 }
 
-/** Weighted-average per-unit (pcs) NET cost per product — purchase invoices se.
- *  NET = netAmount (line gross − pass-on discount) − tradeOfferAmt (company ka
- *  scheme wapas) — yehi asli kharcha hai jo company ko diya. GST recoverable
- *  (input credit) hai is liye cost ka hissa NAHI; advance tax 236H income-tax
- *  adjust hota hai, wo bhi nahi. Report end date tak ki saari invoices (stock jo
- *  becha ja raha hai uski asli keemat).
+/** Weighted-average per-unit (pcs) PAYABLE cost per product — purchase invoices se.
+ *  Task 177: COST = amountInclusive (invoice ladder ka 'Amount Inclusive of All Tax') —
+ *  net − pass-on discount − trade offer + GST + advance tax 236H = POORA paisa jo
+ *  company ko deta hai (invoice ka 'Net Invoice Amount' — user ke ✓ wala figure:
+ *  'Jo main ne pay karna hai company ko wohi value'). Inventory page, dashboard
+ *  Stock Value, stock/sku-profit/sales-profit reports sab isi se chalte hain
+ *  (ek hi basis, numbers match).
+ *  Purani lines (Task 44 tax-ladder se pehly) par amountInclusive 0 stored ho sakta
+ *  hai — un par legacy basis (netAmount − tradeOfferAmt) fallback, cost 0 nahi honi
+ *  chahiye. Report end date tak ki saari invoices.
  *  Koi purchase na ho to caller product.purchasePrice / tradePrice fallback lagata hai. */
 export async function unitCostMap(profileId: string, upTo: Date): Promise<Map<string, number>> {
   const rows = await db.purchaseInvoiceItem.findMany({
     where: { invoice: { distributorId: profileId, date: { lte: upTo } } },
-    select: { productId: true, units: true, netAmount: true, tradeOfferAmt: true },
+    select: { productId: true, units: true, netAmount: true, tradeOfferAmt: true, amountInclusive: true },
   })
   const agg = new Map<string, { units: number; amt: number }>()
   for (const r of rows) {
     if (!r.units || r.units <= 0) continue
     const a = agg.get(r.productId) ?? { units: 0, amt: 0 }
     a.units += r.units
-    // per-line clamp 0 — scheme zyada ho to line negative cost poison na kare
-    a.amt += Math.max(0, r2(r.netAmount - (r.tradeOfferAmt || 0)))
+    // per-line clamp 0 — scheme zyada ho to line negative cost poison na kare;
+    // legacy line (amountInclusive 0) par purana NET basis fallback
+    const payable = r.amountInclusive > 0 ? r.amountInclusive : Math.max(0, r2(r.netAmount - (r.tradeOfferAmt || 0)))
+    a.amt += Math.max(0, r2(payable))
     agg.set(r.productId, a)
   }
   const map = new Map<string, number>()

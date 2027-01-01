@@ -76,7 +76,7 @@ export function SkuProfitTab() {
       const sum = rows.reduce((t, r) => t + (Number((r as Record<string, unknown>)[c.key]) || 0), 0)
       return c.money ? fmtMoney(sum) : String(sum)
     }),
-    footerNote: 'Cost = weighted-avg NET purchase cost (pass-on discount − trade offer; free units included, returns minus) • Sale = NET billing (scheme + manual discount + trade offer minus, returns minus) • Margin % = Profit ÷ Sale × 100',
+    footerNote: 'Cost = weighted-avg PAYABLE purchase cost (net − trade offer + GST + advance tax = Net Invoice Amount — jo company ko diya; free units included, returns minus) • Sale = NET billing (scheme + manual discount + trade offer minus, returns minus) • Margin % = Profit ÷ Sale × 100',
   }
 
   return (
@@ -119,7 +119,7 @@ export function SkuProfitTab() {
         <DataTable cols={cols} rows={rows} />
       </SectionCard>
       <p className="text-[11px] text-slate-400">
-        <b>Kitny ka Aya (Cost)</b> = jo maal becha (qty + free − returns) uski weighted-average purchase cost — free units ki cost bhi aap ne uthai thi.
+        <b>Kitny ka Aya (Cost)</b> = jo maal becha (qty + free − returns) uski weighted-average purchase cost — free units ki cost bhi aap ne uthai thi. Cost mein GST + advance tax shamil (Net Invoice Amount basis — jo company ko diya).
         <b> Kitny ka Sale</b> = net billing (scheme/manual discount minus) aur approved returns minus.
         <b> Margin %</b> = Profit ÷ Sale × 100 — 15% se upar emerald (healthy), 0–15% amber (patla), negative red (nuqsaan).
       </p>

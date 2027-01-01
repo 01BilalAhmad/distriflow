@@ -117,7 +117,7 @@ export function SalesProfitTab() {
     cols: curCols.map((c) => ({ label: c.label, align: c.align, money: c.money })),
     rows: rows.map((r) => curCols.map((c) => ((r as Record<string, unknown>)[c.key] ?? '') as string | number)),
     totalsRow: curCols.map((c, i) => (i === 0 ? 'TOTAL' : c.total ? fmtTotal(rows as Record<string, unknown>[], c.key) : '')),
-    footerNote: 'NET vs NET: Net Sales = gross − discounts − trade offer • COGS = purchase net − trade offer (weighted avg) • Free units ki cost included • Returns net effect included',
+    footerNote: 'NET Sale vs PAYABLE Cost: Net Sales = gross − discounts − trade offer • COGS = purchase payable (net − trade offer + GST + advance tax = Net Invoice Amount, weighted avg) • Free units ki cost included • Returns net effect included',
   }
 
   return (
@@ -176,7 +176,7 @@ export function SalesProfitTab() {
       <p className="text-[11px] text-slate-400">
         Profit (Self) = Net Sales (returns ke baad) − COGS — scheme cost aap khud bear karte ho.
         Profit (If Claimed) = Profit (Self) + scheme/discount + trade offer — agar company claim de.
-        COGS = (qty + free − returns) × weighted-avg purchase cost/pc.
+        COGS = (qty + free − returns) × weighted-avg payable purchase cost/pc (net − TO + GST + AdvTax — Net Invoice basis).
       </p>
       </>
       )}

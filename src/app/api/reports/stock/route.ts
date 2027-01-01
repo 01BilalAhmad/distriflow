@@ -6,7 +6,8 @@ import { unitCostMap, r2 } from '@/lib/reports-kit-server'
 // ============================================================
 // Task 66 — STOCK REPORT
 //   • Product-wise stock (sab warehouses ka Σ batches): qty, cost value
-//     (weighted-avg purchase cost), trade value
+//     (weighted-avg PAYABLE purchase cost — net − TO + GST + AdvTax, Task 177),
+//     trade value
 //   • LOW STOCK: stock ≤ threshold (cartons, default 5 — param lowCtns)
 //   • SLOW MOVING: stock > 0 lekin pichle N dino (default 30 — param
 //     slowDays) mein ek bhi unit nahi biki — last sold date ke sath
@@ -39,7 +40,7 @@ export async function GET(req: Request) {
 
     const products = await db.product.findMany({
       where: { distributorId: profileId, isActive: true },
-      select: { id: true, name: true, sku: true, unitsPerCarton: true, tradePrice: true, company: { select: { name: true } } },
+      select: { id: true, name: true, sku: true, unitsPerCarton: true, tradePrice: true, purchasePrice: true, company: { select: { name: true } } },
       orderBy: { name: 'asc' },
     })
     const pMap = new Map(products.map((p) => [p.id, p]))
@@ -51,7 +52,9 @@ export async function GET(req: Request) {
       const p = pMap.get(pid)
       if (!p) return 0
       const upc = Math.max(1, p.unitsPerCarton || 1)
-      return r2(p.tradePrice / upc)
+      // Task 177: purchasePrice fallback bhi (inventory page jaisa hi) — opening stock
+      // (bina purchase invoice) par Stock Report = Inventory page numbers match karein
+      return r2((p.purchasePrice && p.purchasePrice > 0 ? p.purchasePrice : p.tradePrice) / upc)
     }
 
     const batches = await db.stockBatch.findMany({

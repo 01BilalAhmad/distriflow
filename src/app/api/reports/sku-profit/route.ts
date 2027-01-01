@@ -8,15 +8,17 @@ import { parseRange, unitCostMap, bookerList, companyList, r2 } from '@/lib/repo
 // Task 97 — NET vs NET: profit hamesha NET par — gross par nahi.
 // Har SKU ke liye seedha jawab:
 //   • Kitny ka Aya     = COGS — jo maal becha (qty + free − returns) uski
-//                        weighted-avg NET purchase cost (netAmount − tradeOffer:
-//                        pass-on discount + company scheme dono minus — asli kharcha)
+//                        weighted-avg PAYABLE purchase cost (amountInclusive:
+//                        net − tradeOffer + GST + advance tax — invoice ka
+//                        'Net Invoice Amount', poora paisa jo company ko diya)
 //   • Kitny ka Sale Kia= NET Sale — lineTotal (gross − scheme − manual) se Trade
 //                        Offer bhi minus (dukan ko di gayi TO asal revenue kamati
 //                        hai) aur approved returns minus
-//   • Kitna Profit     = NET Sale − NET Cost (GST recoverable — dono taraf excl.)
+//   • Kitna Profit     = NET Sale − PAYABLE Cost
 //   • Kitny Percentage = Margin % = Profit ÷ Sale × 100
 // Cost basis (sales-profit report jaisa): purchase invoices ka weighted
-// average (netAmount − tradeOffer)/units — trade price NAHI. Koi purchase invoice na ho
+// average (amountInclusive)/units — trade price NAHI. Purani (Task 44 se pehly)
+// lines par legacy (netAmount − tradeOffer) fallback. Koi purchase invoice na ho
 // to product.purchasePrice (per ctn ÷ unitsPerCarton) fallback, warna trade.
 // CONFIRMED (unprocessed) se DELIVERED tak sab non-cancelled orders count —
 // booked sale bhi profit hisaab mein aati hai (Task 66 convention).

@@ -13,8 +13,9 @@ export async function GET(req: Request) {
     if (mb) return mb
 
     const whWhere = { distributorId: user.profile?.id }
-    // Task 176: inventory value COST basis — weighted-avg purchase cost (Purchase Entry bills se:
-    // discount + trade offer minus, GST bahar) -> product.purchasePrice -> tradePrice (last fallback).
+    // Task 176+177: inventory value COST basis — weighted-avg PAYABLE cost (Purchase Entry bills
+    // se: amountInclusive = net − discount − trade offer + GST + advance tax = 'Net Invoice Amount',
+    // jo company ko dena hai) -> product.purchasePrice -> tradePrice (last fallback).
     // Trade value bhi har row/warehouse/summary par side-by-side jata hai (report jaisa hi dual view).
     const costMap = await unitCostMap(user.profile?.id ?? '', new Date())
     const warehouses = await db.warehouse.findMany({
