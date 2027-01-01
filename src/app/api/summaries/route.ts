@@ -120,8 +120,16 @@ export async function POST(req: Request) {
 
     // Primary warehouse of the distributor that owns these orders
     const distributorId = orders[0].distributorId
-    const wh = await db.warehouse.findFirst({ where: { distributorId, isPrimary: true } })
-    if (!wh) return jsonError('Warehouse not found', 404)
+    // Task 173: primary na mile to distributor ka pehla (name asc) warehouse SELF-HEAL
+    // primary bana kar use karo — user ne warehouse banaya par primary checkbox nahi tick
+    // kiya to ye flow 'Warehouse not found' par fail ho raha tha. Kisi aur ke primary ko
+    // chhua nahi jata (sirf tab jab koi primary ho hi nahi).
+    let wh = await db.warehouse.findFirst({ where: { distributorId, isPrimary: true } })
+    if (!wh) {
+      const fallback = await db.warehouse.findFirst({ where: { distributorId }, orderBy: { name: 'asc' } })
+      if (fallback) wh = await db.warehouse.update({ where: { id: fallback.id }, data: { isPrimary: true } })
+    }
+    if (!wh) return jsonError('No warehouse found — create a warehouse in Inventory first, then process bills', 404)
 
     // Delivery date = next day by default (editable via request)
     let deliveryDt: Date

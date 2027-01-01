@@ -55,14 +55,19 @@ export async function POST(req: Request) {
     if (dup) return jsonError('Is distributor ka is naam ka warehouse pehle se maujood hai')
 
     const warehouse = await db.$transaction(async (tx) => {
-      if (isPrimary) {
+      // Task 173: distributor ka PEHLA warehouse hamesha primary — pehle sirf checkbox
+      // par depend tha, user ne primary tick nahi kiya to koi bhi primary nahi bacha aur
+      // bill processing/van-out 'Warehouse not found' par fail ho jata tha
+      const existing = await tx.warehouse.count({ where: { distributorId: ownerId } })
+      const primary = !!isPrimary || existing === 0
+      if (primary) {
         await tx.warehouse.updateMany({ where: { distributorId: ownerId }, data: { isPrimary: false } })
       }
       return tx.warehouse.create({
         data: {
           name: name.trim(),
           city: city.trim(),
-          isPrimary: !!isPrimary,
+          isPrimary: primary,
           distributorId: ownerId,
         },
       })

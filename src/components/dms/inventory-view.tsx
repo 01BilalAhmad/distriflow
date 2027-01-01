@@ -489,7 +489,7 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
 
   async function save() {
     if (!name.trim() || !city.trim()) {
-      toast({ title: 'Missing info', description: 'Warehouse ka naam aur city dono likhein', variant: 'destructive' })
+      toast({ title: 'Missing info', description: 'Enter both warehouse name and city', variant: 'destructive' })
       return
     }
     setSaving(true)
@@ -499,13 +499,13 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
           method: 'PATCH',
           body: JSON.stringify({ userId: user?.id, name, city, isPrimary }),
         })
-        toast({ title: 'Warehouse update ho gaya ✓', description: `${name} — tabs mein turant nazar aayega` })
+        toast({ title: 'Warehouse updated ✓', description: `${name} — visible in inventory tabs now` })
       } else {
         await api('/api/warehouses', {
           method: 'POST',
           body: JSON.stringify({ userId: user?.id, name, city, isPrimary }),
         })
-        toast({ title: 'Warehouse ban gaya ✓', description: `${name} (${city}) — ab ismein stock receive ho sakta hai` })
+        toast({ title: 'Warehouse created ✓', description: `${name} (${city}) — ready to receive stock. First warehouse is set as primary automatically.` })
       }
       resetForm()
       onSaved()
@@ -519,12 +519,12 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
   async function remove(id: string) {
     try {
       await api('/api/warehouses/' + id + '?userId=' + user?.id, { method: 'DELETE' })
-      toast({ title: 'Warehouse delete ho gaya ✓' })
+      toast({ title: 'Warehouse deleted ✓' })
       setConfirmDel(null)
       if (editingId === id) resetForm()
       onSaved()
     } catch (e) {
-      toast({ title: 'Delete nahi hua', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })
+      toast({ title: 'Delete failed', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })
       setConfirmDel(null)
     }
   }
@@ -534,7 +534,7 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Manage Warehouses</DialogTitle>
-          <DialogDescription>Naya warehouse banayein, naam/city edit karein ya khali warehouse delete karein</DialogDescription>
+          <DialogDescription>Create a new warehouse, edit name/city, or delete an empty warehouse</DialogDescription>
         </DialogHeader>
 
         {/* existing warehouses list */}
@@ -566,7 +566,7 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
         {/* add / edit form */}
         <div className="rounded-lg border bg-slate-50/60 p-3 grid gap-2.5">
           <p className="text-xs font-semibold text-slate-500">
-            {editingId ? `EDIT: ${data.warehouses.find((w) => w.id === editingId)?.name ?? ''}` : 'NAYA WAREHOUSE — aap ke apne account par'}
+            {editingId ? `EDIT: ${data.warehouses.find((w) => w.id === editingId)?.name ?? ''}` : 'NEW WAREHOUSE — under your account'}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <div className="grid gap-1.5">
@@ -578,10 +578,13 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
               <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Lahore" />
             </div>
           </div>
-          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
-            <Checkbox checked={isPrimary} onCheckedChange={(v) => setIsPrimary(v === true)} />
-            Primary warehouse (orders/deliveries ka default)
-          </label>
+          <div>
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <Checkbox checked={isPrimary} onCheckedChange={(v) => setIsPrimary(v === true)} />
+              Primary warehouse (default for orders &amp; deliveries)
+            </label>
+            {!editingId && <p className="text-[11px] text-slate-400 mt-1">Your first warehouse is marked primary automatically — bills will process without this tick.</p>}
+          </div>
           <div className="flex gap-2">
             <Button onClick={save} disabled={saving} className="flex-1 bg-emerald-600 hover:bg-emerald-700">
               {saving && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />} {editingId ? 'Save Changes' : 'Add Warehouse'}

@@ -18,8 +18,14 @@ export async function fulfillOrder(orderId: string, qtyOverrides?: Map<string, n
   const order = await client.order.findUnique({ where: { id: orderId }, include: { items: true } })
   if (!order) throw new Error('Order not found')
 
-  const wh = await client.warehouse.findFirst({ where: { distributorId: order.distributorId, isPrimary: true } })
-  if (!wh) throw new Error('Warehouse not found')
+  // Task 173: primary na mile to distributor ka pehla (name asc) warehouse SELF-HEAL
+  // primary bana kar use karo — warna deliver/van-out 'Warehouse not found' par fail hota
+  let wh = await client.warehouse.findFirst({ where: { distributorId: order.distributorId, isPrimary: true } })
+  if (!wh) {
+    const fallback = await client.warehouse.findFirst({ where: { distributorId: order.distributorId }, orderBy: { name: 'asc' } })
+    if (fallback) wh = await client.warehouse.update({ where: { id: fallback.id }, data: { isPrimary: true } })
+  }
+  if (!wh) throw new Error('Warehouse not found — create a warehouse in Inventory first')
 
   const deliveryItems: { productId: string; qty: number }[] = []
   for (const it of order.items) {
