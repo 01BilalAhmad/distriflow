@@ -5,7 +5,8 @@ import { requireUser, type AuthedUser } from '@/lib/api-auth'
 /**
  * Warehouse edit/delete (Task 21-k, Task 22 update).
  * PATCH  { name?, city?, isPrimary? } -> naam/city/primary edit
- * DELETE -> khali warehouse delete (stock/deliveries/summaries/adjustments hon to block)
+ * DELETE -> warehouse delete; ?force=1 par stock batches + adjustments bhi delete
+ *          (deliveries/summaries par hamesha block — business history)
  * Scope: DISTRIBUTOR sirf apna warehouse.
  * Task 95: identity cookie se (userId param/body IGNORE — IDOR band).
  */
@@ -89,23 +90,36 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (owned.error) return owned.error
     const { warehouse } = owned
 
-    // relation guard — stock ya records wale warehouse ko delete nahi karne dete
+    // Task 175: ?force=1 — stock batches + adjustments ke sath bhi delete (owner ki zimmedari par,
+    // ghalat banaye gaye test warehouses ko saaf karne ke liye). Deliveries/summaries par hamesha block.
+    const force = new URL(req.url).searchParams.get('force') === '1'
+
     const [batches, deliveries, summaries, adjustments] = await Promise.all([
       db.stockBatch.count({ where: { warehouseId: id } }),
       db.delivery.count({ where: { warehouseId: id } }),
       db.deliverySummary.count({ where: { warehouseId: id } }),
       db.stockAdjustment.count({ where: { warehouseId: id } }),
     ])
-    const blocks: string[] = []
-    if (batches > 0) blocks.push(`${batches} stock batches`)
-    if (deliveries > 0) blocks.push(`${deliveries} deliveries`)
-    if (summaries > 0) blocks.push(`${summaries} summaries`)
-    if (adjustments > 0) blocks.push(`${adjustments} adjustments`)
-    if (blocks.length > 0) {
-      return jsonError(`Ye warehouse khali nahi hai (${blocks.join(', ')}) — pehla stock/record transfer ya clear karein`)
+    if (deliveries > 0 || summaries > 0) {
+      return jsonError(`Ye warehouse par ${deliveries} deliveries / ${summaries} summaries linked hain — ye business records hain, delete nahi ho sakta`)
     }
 
-    await db.warehouse.delete({ where: { id } })
+    let deletedBatches = 0
+    let deletedAdjustments = 0
+    if (batches > 0 || adjustments > 0) {
+      if (!force) {
+        return jsonError(`Ye warehouse khali nahi hai (${batches} stock batches, ${adjustments} adjustments) — confirm karein to stock bhi delete hoga`)
+      }
+      const res = await db.$transaction([
+        db.stockBatch.deleteMany({ where: { warehouseId: id } }),
+        db.stockAdjustment.deleteMany({ where: { warehouseId: id } }),
+        db.warehouse.delete({ where: { id } }),
+      ])
+      deletedBatches = res[0].count
+      deletedAdjustments = res[1].count
+    } else {
+      await db.warehouse.delete({ where: { id } })
+    }
 
     // agar distributor ka primary warehouse delete ho gaya -> pehle baqi ko primary banao (1 primary zaroori)
     if (warehouse.isPrimary) {
@@ -119,7 +133,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       }
     }
 
-    return Response.json({ ok: true })
+    return Response.json({ ok: true, deletedBatches, deletedAdjustments })
   } catch (e) {
     console.error(e)
     return jsonError('Warehouse delete failed', 500)

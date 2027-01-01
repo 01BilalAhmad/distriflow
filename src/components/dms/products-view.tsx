@@ -87,6 +87,8 @@ export function ProductsView() {
   const [companyFilter, setCompanyFilter] = useState('ALL')
   const [addOpen, setAddOpen] = useState(false)
   const [editProduct, setEditProduct] = useState<ProductDTO | null>(null)
+  const [delProduct, setDelProduct] = useState<ProductDTO | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [companiesOpen, setCompaniesOpen] = useState(false)
   const [categoriesOpen, setCategoriesOpen] = useState(false) // Task 53b: categories manager
   const [importOpen, setImportOpen] = useState(false)
@@ -197,7 +199,7 @@ export function ProductsView() {
                     <TableHead className="text-right">GST</TableHead>
                     <TableHead className="hidden md:table-cell text-right">GP/Crtn</TableHead>
                     <TableHead className="text-right">Stock</TableHead>
-                    {user?.role !== 'SALESMAN' && <TableHead className="text-right">Edit</TableHead>}
+                    {user?.role !== 'SALESMAN' && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -240,6 +242,10 @@ export function ProductsView() {
                               onClick={() => setEditProduct(p)}>
                               <Pencil className="h-4 w-4" />
                             </Button>
+                            <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-red-600" title="Delete SKU"
+                              onClick={() => setDelProduct(p)}>
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
                           </TableCell>
                         )}
                       </TableRow>
@@ -253,6 +259,33 @@ export function ProductsView() {
       </Card>
 
       <ProductFormDialog open={addOpen} onOpenChange={setAddOpen} onSaved={load} companies={companies} categories={categories} onCategoriesChanged={load} />
+      {delProduct && (
+        <Dialog open onOpenChange={(v) => { if (!v) setDelProduct(null) }}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete SKU — {delProduct.name}?</DialogTitle>
+              <DialogDescription>
+                Bills/orders/returns wale SKUs hard-delete nahi hote — wo catalog se hide (deactivate) ho jate hain, history safe rehti hai. Stock/schemes wale SKU par confirm karne se stock bhi delete ho jayega.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setDelProduct(null)}>Cancel</Button>
+              <Button variant="destructive" disabled={deleting} onClick={async () => {
+                setDeleting(true)
+                try {
+                  const r = await api<{ deleted?: boolean; deactivated?: boolean; removedBatches?: number }>(`/api/products/${delProduct.id}?force=1`, { method: 'DELETE' })
+                  if (r.deleted) toast({ title: 'SKU delete ho gaya ✓', description: `${delProduct.name} catalog se nikal gaya${r.removedBatches ? ` (${r.removedBatches} batches bhi)` : ''}` })
+                  else if (r.deactivated) toast({ title: 'Delete nahi ho sakta — Deactivate ho gaya', description: 'Is SKU par bills/history hai — catalog se hide kar diya (data safe)', variant: 'destructive' })
+                  setDelProduct(null)
+                  load()
+                } catch (e) {
+                  toast({ title: 'Delete nahi hua', description: e instanceof Error ? e.message : 'Error', variant: 'destructive' })
+                } finally { setDeleting(false) }
+              }}>{deleting ? 'Deleting…' : 'Delete Forever'}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
       <ProductFormDialog open={!!editProduct} onOpenChange={(v) => { if (!v) setEditProduct(null) }} onSaved={load} companies={companies} categories={categories} onCategoriesChanged={load} product={editProduct} />
       <CompaniesDialog open={companiesOpen} onOpenChange={setCompaniesOpen} companies={companies} onChanged={load} />
       <CategoriesDialog open={categoriesOpen} onOpenChange={setCategoriesOpen} categories={categories} onChanged={load} />

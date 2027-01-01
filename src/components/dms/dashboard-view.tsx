@@ -144,7 +144,7 @@ export function DashboardView() {
 
   const tiles: { label: string; value: React.ReactNode; sub: React.ReactNode }[] = [
     {
-      label: 'Aaj ki Sales', value: fmtPKR(k.todaySales),
+      label: 'Aaj ki Net Sales', value: fmtPKR(k.todaySales),
       sub: k.salesDeltaPct == null
         ? <span className="text-slate-400">vs yesterday —</span>
         : <span className={k.salesDeltaPct >= 0 ? 'font-bold text-emerald-700' : 'font-bold text-red-700'}>
@@ -152,7 +152,7 @@ export function DashboardView() {
           </span>,
     },
     { label: 'Recovery Today', value: fmtPKR(k.recoveryToday), sub: <span>{k.recoveryCount} receipts (Wasooli)</span> },
-    { label: 'Month Sales (MTD)', value: fmtM(k.monthSales), sub: <span>Month-to-date</span> },
+    { label: 'Month Net Sales (MTD)', value: fmtM(k.monthSales), sub: <span>Month-to-date · net payable</span> },
     {
       label: 'Total Udhaar', value: fmtM(k.totalUdhaar),
       sub: <span>{k.udhaarShops} shops <span className="mx-0.5 text-slate-300">·</span>
@@ -210,7 +210,7 @@ export function DashboardView() {
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
         {/* ============ SALES & RECOVERY — 14 DAYS ============ */}
         <section className="rounded-lg border bg-white shadow-sm lg:col-span-7" style={{ borderColor: C.line }}>
-          <CardHead icon={I.trend} title="Sales & Recovery — Last 14 Days" right={<span>Daily · 22 Oct – aaj</span>} />
+          <CardHead icon={I.trend} title="Sales & Recovery — Last 14 Days (Net)" right={<span>Daily · 22 Oct – aaj</span>} />
           <div className="p-3">
             <div className="h-[248px] w-full">
               <ResponsiveContainer width="100%" height="100%">
@@ -220,7 +220,7 @@ export function DashboardView() {
                   <YAxis tick={{ fontSize: 10, fill: '#8a93a6' }} tickLine={false} axisLine={false}
                     tickFormatter={(v: number) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${+(v / 1e3).toFixed(1)}K` : String(v))} />
                   <Tooltip
-                    formatter={(v, n) => [fmtPKR(Number(v)), n === 'sales' ? 'Sales' : 'Recovery (Wasooli)']}
+                    formatter={(v, n) => [fmtPKR(Number(v)), n === 'sales' ? 'Net Sales' : 'Recovery (Wasooli)']}
                     labelStyle={{ fontWeight: 700 }}
                     contentStyle={{
                       borderRadius: 8, border: `1px solid ${C.line}`, fontSize: 12,

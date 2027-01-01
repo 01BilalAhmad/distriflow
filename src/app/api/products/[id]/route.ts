@@ -86,3 +86,63 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return jsonError('Product update failed', 500)
   }
 }
+
+/**
+ * DELETE /api/products/[id] — SKU delete (Task 175 — portal se SKU/warehouse cleanup).
+ * - Bills/orders/returns/deliveries/purchases history par HARD DELETE block (FK + audit)
+ *   -> auto DEACTIVATE (isActive=false) + { deactivated: true, refs } — history safe
+ * - Sirf stock/schemes/adjustments hon: bina force -> 409 (counts ke sath);
+ *   ?force=1 -> stock batches + adjustments + schemes bhi delete, phir product delete
+ * - Bilkul khali SKU -> direct delete
+ * Scope: DISTRIBUTOR sirf APNE tenant ka product (IDOR band).
+ */
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params
+    const auth = await requireUser(req)
+    if ('error' in auth) return auth.error
+    const t = distributorTenantOf(auth.user)
+    if ('error' in t) return t.error
+    const tenantId = t.tenantId
+
+    const existing = await db.product.findUnique({ where: { id } })
+    if (!existing) return jsonError('Product not found', 404)
+    if (existing.distributorId !== tenantId) return jsonError('Ye product aap ke catalog ka nahi hai', 403)
+
+    const force = new URL(req.url).searchParams.get('force') === '1'
+    const [orders, batches, returns, deliveries, purchases, adjustments, schemes] = await Promise.all([
+      db.orderItem.count({ where: { productId: id } }),
+      db.stockBatch.count({ where: { productId: id } }),
+      db.returnItem.count({ where: { productId: id } }),
+      db.deliveryItem.count({ where: { productId: id } }),
+      db.purchaseInvoiceItem.count({ where: { productId: id } }),
+      db.stockAdjustment.count({ where: { productId: id } }),
+      db.scheme.count({ where: { productId: id } }),
+    ])
+
+    // business history — hard delete kabhi nahi; catalog se hide kar do (bills ka rate snapshot safe rehta hai)
+    if (orders + returns + deliveries + purchases > 0) {
+      await db.product.update({ where: { id }, data: { isActive: false } })
+      return Response.json({ deactivated: true, refs: { orders, returns, deliveries, purchases } })
+    }
+
+    if (batches > 0 || adjustments > 0 || schemes > 0) {
+      if (!force) {
+        return jsonError(`Is SKU par data hai — ${batches} stock batches, ${adjustments} adjustments, ${schemes} schemes. Confirm karein to ye bhi delete honge`, 409)
+      }
+      await db.$transaction([
+        db.stockBatch.deleteMany({ where: { productId: id } }),
+        db.stockAdjustment.deleteMany({ where: { productId: id } }),
+        db.scheme.deleteMany({ where: { productId: id } }),
+        db.product.delete({ where: { id } }),
+      ])
+      return Response.json({ deleted: true, removedBatches: batches, removedAdjustments: adjustments, removedSchemes: schemes })
+    }
+
+    await db.product.delete({ where: { id } })
+    return Response.json({ deleted: true })
+  } catch (e) {
+    console.error(e)
+    return jsonError('Product delete failed', 500)
+  }
+}

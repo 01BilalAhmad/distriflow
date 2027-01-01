@@ -3,6 +3,7 @@ import { jsonError, megaBlocked } from '@/lib/dms-scope'
 import { requireUser } from '@/lib/api-auth'
 import { r2, fifoUncoveredDebits, agingBucket, type LedgerEntryLite } from '@/lib/reports-kit-server'
 import { karachiDayBounds } from '@/lib/dms-day'
+import { orderGrandPayable } from '@/lib/dms-order-calc'
 
 // ============================================================
 // Task 134 — DASHBOARD v2 (Ops Dense redesign)
@@ -53,6 +54,11 @@ export async function GET(req: Request) {
     // Tamam SALES aggregates (today/yesterday/month/trend) par ye filter lagta hai;
     // pendingOrders/fill-rate/bookers jaisi queries apne status filters khud rakhti hain.
     const salesWhere = { ...orderWhere, status: { not: 'CANCELLED' } }
+    // Task 175: sales figures ab NET value (Grand Payable) par — bill ke nichy wala 'Payable' number:
+    // total − TradeOffer + GST + AdvanceTax. Gross total ki jagah ye aggregate hota hai
+    // (Aaj ki Net Sales / yesterday delta / Month MTD / 14-day trend / booker matrix Sales / day-book sales sab isi se).
+    const payable = (s: { total: number | null; tradeOfferTotal: number | null; gstTotal: number | null; advanceTax: number | null }) =>
+      orderGrandPayable({ total: s.total ?? 0, tradeOfferTotal: s.tradeOfferTotal, gstTotal: s.gstTotal, advanceTax: s.advanceTax })
     const claimWhere = profileId ? { distributorId: profileId } : { id: { in: [] as string[] } }
     const salesmanIds =
       role === 'SALESMAN'
@@ -83,12 +89,12 @@ export async function GET(req: Request) {
       recoveryTodayAgg, pendingRecovery, collectionsTodayAgg, returnsToday, claimsToday,
       trendOrders, recoveries14, orders30, outlets, visitsWindow, bookers,
     ] = await Promise.all([
-      db.order.aggregate({ where: { ...salesWhere, orderDate: { gte: today0 } }, _sum: { total: true }, _count: true }),
-      db.order.aggregate({ where: { ...salesWhere, orderDate: { gte: yest0, lt: today0 } }, _sum: { total: true } }),
+      db.order.aggregate({ where: { ...salesWhere, orderDate: { gte: today0 } }, _sum: { total: true, tradeOfferTotal: true, gstTotal: true, advanceTax: true }, _count: true }),
+      db.order.aggregate({ where: { ...salesWhere, orderDate: { gte: yest0, lt: today0 } }, _sum: { total: true, tradeOfferTotal: true, gstTotal: true, advanceTax: true } }),
       db.order.groupBy({
         by: ['channel'],
         where: { ...salesWhere, orderDate: { gte: mStart } },
-        _sum: { total: true },
+        _sum: { total: true, tradeOfferTotal: true, gstTotal: true, advanceTax: true },
         _count: true,
       }),
       db.order.count({ where: { ...orderWhere, status: { in: ['CONFIRMED', 'PARTIALLY_DELIVERED'] } } }),
@@ -115,10 +121,10 @@ export async function GET(req: Request) {
       }),
       db.saleReturn.count({ where: { outlet: outletWhere, createdAt: { gte: today0 } } }),
       db.claim.count({ where: { ...claimWhere, createdAt: { gte: today0 } } }),
-      // 14-day sales trend (CANCELLED excluded — Task 136)
+      // 14-day sales trend (CANCELLED excluded — Task 136; NET payable basis — Task 175)
       db.order.findMany({
         where: { ...salesWhere, orderDate: { gte: d13 } },
-        select: { total: true, orderDate: true },
+        select: { total: true, tradeOfferTotal: true, gstTotal: true, advanceTax: true, orderDate: true },
       }),
       // 14-day recovery trend (APPROVED)
       db.recovery.findMany({
@@ -156,12 +162,12 @@ export async function GET(req: Request) {
           }),
     ])
 
-    const todaySales = todayAgg._sum.total ?? 0
+    const todaySales = payable(todayAgg._sum)
     const todayOrders = todayAgg._count ?? 0
-    const yesterdaySales = yestAgg._sum.total ?? 0
+    const yesterdaySales = payable(yestAgg._sum)
     const salesDeltaPct = yesterdaySales > 0 ? r2(((todaySales - yesterdaySales) / yesterdaySales) * 100) : null
     const avgOrderValue = todayOrders > 0 ? r2(todaySales / todayOrders) : 0
-    const monthSales = monthChannelAgg.reduce((s, r) => s + (r._sum.total ?? 0), 0)
+    const monthSales = Math.round(monthChannelAgg.reduce((s, r) => s + payable(r._sum), 0) * 100) / 100
 
     const recoveryToday = r2(recoveryTodayAgg._sum.amount ?? 0)
     const recoveryCount = recoveryTodayAgg._count ?? 0
@@ -205,7 +211,7 @@ export async function GET(req: Request) {
     }
     for (const o of trendOrders) {
       const row = trendMap.get(new Date(o.orderDate).toDateString())
-      if (row) row.sales = r2(row.sales + o.total)
+      if (row) row.sales = r2(row.sales + orderGrandPayable(o))
     }
     for (const rv of recoveries14) {
       const row = trendMap.get(new Date(rv.recoveredAt).toDateString())
@@ -345,11 +351,11 @@ export async function GET(req: Request) {
       if (!o.isActive || !o.salesmanId) continue
       assignedRows.set(o.salesmanId, (assignedRows.get(o.salesmanId) ?? 0) + 1)
     }
-    // sales/orders per booker — light groupBy (order.total chahiye):
+    // sales/orders per booker — light groupBy (order NET payable chahiye):
     const sales30Rows = await db.order.groupBy({
       by: ['salesmanId'],
       where: { ...orderWhere, orderDate: { gte: d29 }, status: { not: 'CANCELLED' } },
-      _sum: { total: true },
+      _sum: { total: true, tradeOfferTotal: true, gstTotal: true, advanceTax: true },
       _count: true,
     })
     const rec30 = await db.recovery.groupBy({
@@ -370,7 +376,7 @@ export async function GET(req: Request) {
       if (!r.salesmanId) continue
       overdueByBooker.set(r.salesmanId, r2((overdueByBooker.get(r.salesmanId) ?? 0) + r.balance))
     }
-    const salesMap = new Map(sales30Rows.map((r) => [r.salesmanId ?? 'counter', { sales: r._sum.total ?? 0, orders: r._count }]))
+    const salesMap = new Map(sales30Rows.map((r) => [r.salesmanId ?? 'counter', { sales: payable(r._sum), orders: r._count }]))
     const recMap = new Map(rec30.map((r) => [r.bookerId!, r._sum.amount ?? 0]))
     const bookerRows = bookers.map((b) => {
       const f = fillByBooker.get(b.id) ?? { booked: 0, delivered: 0 }

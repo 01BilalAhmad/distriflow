@@ -518,8 +518,9 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
 
   async function remove(id: string) {
     try {
-      await api('/api/warehouses/' + id + '?userId=' + user?.id, { method: 'DELETE' })
-      toast({ title: 'Warehouse deleted ✓' })
+      // Task 175: force=1 — stock batches/adjustments wale warehouse bhi delete ho sakte hain (UI confirm par)
+      const r = await api<{ ok: boolean; deletedBatches?: number; deletedAdjustments?: number }>('/api/warehouses/' + id + '?userId=' + user?.id + '&force=1', { method: 'DELETE' })
+      toast({ title: 'Warehouse deleted ✓', description: r.deletedBatches ? `${r.deletedBatches} stock batches also removed` : undefined })
       setConfirmDel(null)
       if (editingId === id) resetForm()
       onSaved()
@@ -534,7 +535,7 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Manage Warehouses</DialogTitle>
-          <DialogDescription>Create a new warehouse, edit name/city, or delete an empty warehouse</DialogDescription>
+          <DialogDescription>Create a new warehouse, edit name/city, or delete a warehouse — deleting one with stock also removes its stock batches</DialogDescription>
         </DialogHeader>
 
         {/* existing warehouses list */}
@@ -550,7 +551,7 @@ function ManageWarehousesDialog({ open, onOpenChange, data, onSaved }: {
               </div>
               {confirmDel === w.id ? (
                 <>
-                  <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => remove(w.id)}>Delete?</Button>
+                  <Button size="sm" variant="destructive" className="h-7 text-xs" onClick={() => remove(w.id)}>{w.totalQty > 0 ? `Del + ${fmtNum(w.totalQty)} pcs?` : 'Delete?'}</Button>
                   <Button size="sm" variant="outline" className="h-7 w-7 p-0" onClick={() => setConfirmDel(null)}><X className="h-3.5 w-3.5" /></Button>
                 </>
               ) : (
