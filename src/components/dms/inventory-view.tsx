@@ -109,8 +109,9 @@ export function InventoryView() {
         <Card className="border-slate-200 shadow-sm">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-sm text-slate-500">Stock Value</p>
+              <p className="text-sm text-slate-500">Stock Value (Cost)</p>
               <p className="text-2xl font-bold text-slate-900">{fmtPKR(data.summary.totalValue)}</p>
+              <p className="text-[11px] text-slate-400">Trade price par: {fmtPKR(data.summary.totalTradeValue)}</p>
             </div>
             <PackageSearch className="h-9 w-9 text-teal-600 bg-teal-100 rounded-xl p-2" />
           </CardContent>
@@ -141,7 +142,7 @@ export function InventoryView() {
               <CardHeader className="pb-2 flex-row items-center justify-between">
                 <div>
                   <CardTitle className="text-base">{w.name} <span className="text-slate-400 font-normal text-sm">— {w.city}</span></CardTitle>
-                  <p className="text-xs text-slate-500 mt-0.5">{w.distributorName} • {fmtNum(w.totalQty)} pcs • {fmtPKR(w.totalValue)}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{w.distributorName} • {fmtNum(w.totalQty)} pcs • Cost {fmtPKR(w.totalValue)} • TP {fmtPKR(w.totalTradeValue)}</p>
                 </div>
               </CardHeader>
               <CardContent className="p-0">
@@ -156,7 +157,7 @@ export function InventoryView() {
                         </div>
                         <div className="text-right shrink-0">
                           <p className={`text-sm font-bold ${r.totalQty < 30 * Math.max(1, r.unitsPerCarton) ? 'text-red-500' : 'text-slate-800'}`}>{fmtQty(r.totalQty, r.unitsPerCarton, r.pcsPerBox)}</p>
-                          <p className="text-xs text-slate-400">{fmtPKR(r.value)}</p>
+                          <p className="text-xs text-slate-400">Cost {fmtPKR(r.value)} <span className="text-slate-300">·</span> TP {fmtPKR(r.tradeValue)}</p>
                         </div>
                         <div className="hidden sm:block w-28 text-right">
                           {near30(r) ? (
@@ -170,7 +171,7 @@ export function InventoryView() {
                       </button>
                       {expanded === `${w.id}-${r.productId}` && (
                         <div className="bg-slate-50/70 px-4 py-3 sm:pl-12">
-                          <p className="text-xs font-semibold text-slate-500 mb-2">BATCHES (FEFO order — pehle expiry wala pehle out)</p>
+                          <p className="text-xs font-semibold text-slate-500 mb-2">BATCHES (FEFO order — pehle expiry wala pehle out) • Cost/pc {fmtPKR(r.unitCost)} • TP/pc {fmtPKR(r.tradePrice / Math.max(1, r.unitsPerCarton))}</p>
                           <div className="space-y-1.5">
                             {[...r.batches].sort((a, b) => (a.expDate && b.expDate ? new Date(a.expDate).getTime() - new Date(b.expDate).getTime() : 0)).map((b) => {
                               const isNear = b.expDate && new Date(b.expDate).getTime() - Date.now() < 30 * 86400000

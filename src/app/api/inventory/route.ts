@@ -1,6 +1,7 @@
 import { db } from '@/lib/db'
 import { jsonError, megaBlocked } from '@/lib/dms-scope'
 import { requireUser } from '@/lib/api-auth'
+import { unitCostMap, r2 } from '@/lib/reports-kit-server'
 
 export async function GET(req: Request) {
   try {
@@ -12,11 +13,15 @@ export async function GET(req: Request) {
     if (mb) return mb
 
     const whWhere = { distributorId: user.profile?.id }
+    // Task 176: inventory value COST basis — weighted-avg purchase cost (Purchase Entry bills se:
+    // discount + trade offer minus, GST bahar) -> product.purchasePrice -> tradePrice (last fallback).
+    // Trade value bhi har row/warehouse/summary par side-by-side jata hai (report jaisa hi dual view).
+    const costMap = await unitCostMap(user.profile?.id ?? '', new Date())
     const warehouses = await db.warehouse.findMany({
       where: whWhere,
       include: {
         distributor: { select: { businessName: true } },
-        stockBatches: { include: { product: { select: { id: true, name: true, sku: true, brand: { select: { name: true } }, company: { select: { name: true } }, category: true, tradePrice: true, unitsPerCarton: true, boxesPerCarton: true, pcsPerBox: true } } } },
+        stockBatches: { include: { product: { select: { id: true, name: true, sku: true, brand: { select: { name: true } }, company: { select: { name: true } }, category: true, tradePrice: true, purchasePrice: true, unitsPerCarton: true, boxesPerCarton: true, pcsPerBox: true } } } },
       },
       orderBy: [{ isPrimary: 'desc' }, { name: 'asc' }],
     })
@@ -53,20 +58,26 @@ export async function GET(req: Request) {
         const nearExpiryQty = batches
           .filter((b) => b.expDate && new Date(b.expDate) <= nearExpiryLimit)
           .reduce((s, b) => s + b.qty, 0)
+        const p = batches[0].product
+        const upc = Math.max(1, p.unitsPerCarton || 1)
+        const unitCost = costMap.get(pid)
+          ?? (p.purchasePrice != null && p.purchasePrice > 0 ? r2(p.purchasePrice / upc) : r2(p.tradePrice / upc))
         return {
           productId: pid,
-          productName: batches[0].product.name,
-          sku: batches[0].product.sku,
-          brand: batches[0].product.brand.name,
-          company: batches[0].product.company?.name ?? null,
-          category: batches[0].product.category,
+          productName: p.name,
+          sku: p.sku,
+          brand: p.brand.name,
+          company: p.company?.name ?? null,
+          category: p.category,
           totalQty,
-          unitsPerCarton: batches[0].product.unitsPerCarton,
-          boxesPerCarton: batches[0].product.boxesPerCarton,
-          pcsPerBox: batches[0].product.pcsPerBox,
-          tradePrice: batches[0].product.tradePrice,
-          // stock PIECES base — value = pcs * (per-carton trade price / units per carton)
-          value: Math.round(totalQty * (batches[0].product.tradePrice / Math.max(1, batches[0].product.unitsPerCarton)) * 100) / 100,
+          unitsPerCarton: p.unitsPerCarton,
+          boxesPerCarton: p.boxesPerCarton,
+          pcsPerBox: p.pcsPerBox,
+          tradePrice: p.tradePrice,
+          unitCost,
+          // Task 176: value = COST (qty × unit cost — asal paisa), tradeValue = TP reference side-by-side
+          value: Math.round(totalQty * unitCost * 100) / 100,
+          tradeValue: Math.round(totalQty * (p.tradePrice / upc) * 100) / 100,
           nearestExpiry: nearest ? new Date(nearest).toISOString() : null,
           nearExpiryQty,
           batches: batches.map((b) => ({
@@ -88,6 +99,7 @@ export async function GET(req: Request) {
         distributorName: w.distributor.businessName,
         totalQty: rows.reduce((s, r) => s + r.totalQty, 0),
         totalValue: rows.reduce((s, r) => s + r.value, 0),
+        totalTradeValue: rows.reduce((s, r) => s + r.tradeValue, 0),
         rows,
       }
     })
@@ -95,8 +107,9 @@ export async function GET(req: Request) {
     const summary = {
       totalQty: whDtos.reduce((s, w) => s + w.totalQty, 0),
       totalValue: whDtos.reduce((s, w) => s + w.totalValue, 0),
+      totalTradeValue: whDtos.reduce((s, w) => s + w.totalTradeValue, 0),
       nearExpiryValue: whDtos.reduce(
-        (s, w) => s + w.rows.reduce((x, r) => x + r.nearExpiryQty * (r.tradePrice / Math.max(1, r.unitsPerCarton)), 0),
+        (s, w) => s + w.rows.reduce((x, r) => x + r.nearExpiryQty * r.unitCost, 0),
         0
       ),
       outOfStock: (() => {

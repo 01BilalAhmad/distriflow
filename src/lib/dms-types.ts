@@ -379,7 +379,9 @@ export interface StockRowDTO {
   boxesPerCarton: number
   pcsPerBox: number
   tradePrice: number
-  value: number
+  unitCost: number // Task 176 — weighted-avg purchase cost / pc (fallback purchasePrice -> tradePrice)
+  value: number // COST value (qty × unitCost)
+  tradeValue: number // TP reference value (qty × tradePrice/upc)
   batches: StockBatchDTO[]
   nearestExpiry: string | null
   nearExpiryQty: number
@@ -393,6 +395,7 @@ export interface WarehouseDTO {
   distributorName: string
   totalQty: number
   totalValue: number
+  totalTradeValue: number
   rows: StockRowDTO[]
 }
 
@@ -401,6 +404,7 @@ export interface InventoryData {
   summary: {
     totalQty: number
     totalValue: number
+    totalTradeValue: number
     nearExpiryValue: number
     outOfStock: number
   }

@@ -164,7 +164,7 @@ export function DashboardView() {
       </span>,
     },
     { label: 'Overdue 31+', value: fmtM(k.overdue31), sub: <span className="text-amber-700">{k.overdue31Shops} shops</span> },
-    { label: 'Stock Value', value: fmtM(k.stockValue), sub: <span className="text-amber-700">{k.lowStockItems} low stock</span> },
+    { label: 'Stock Value (Cost)', value: fmtM(k.stockValue), sub: <span className="text-amber-700">{k.lowStockItems} low stock</span> },
     {
       label: 'PJP Today', value: <>{k.pjpDone}/{k.pjpTotal} <small className="text-[12px] font-semibold text-slate-500">({k.pjpTotal ? Math.round((k.pjpDone / k.pjpTotal) * 100) : 0}%)</small></>,
       sub: <span>{k.salesmenOnField} on field</span>,

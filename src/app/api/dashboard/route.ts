@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { jsonError, megaBlocked } from '@/lib/dms-scope'
 import { requireUser } from '@/lib/api-auth'
-import { r2, fifoUncoveredDebits, agingBucket, type LedgerEntryLite } from '@/lib/reports-kit-server'
+import { r2, fifoUncoveredDebits, agingBucket, unitCostMap, type LedgerEntryLite } from '@/lib/reports-kit-server'
 import { karachiDayBounds } from '@/lib/dms-day'
 import { orderGrandPayable } from '@/lib/dms-order-calc'
 
@@ -102,7 +102,7 @@ export async function GET(req: Request) {
       db.claim.count({ where: { ...claimWhere, status: 'PENDING' } }),
       db.stockBatch.findMany({
         where: tenantId ? { warehouse: { distributorId: tenantId } } : { id: { in: [] as string[] } },
-        select: { qty: true, productId: true, product: { select: { tradePrice: true, unitsPerCarton: true } } },
+        select: { qty: true, productId: true, product: { select: { tradePrice: true, purchasePrice: true, unitsPerCarton: true } } },
       }),
       db.pJPPlan.findMany({
         where: { date: { gte: pjpWin.start, lt: pjpWin.end }, salesmanId: { in: salesmanIds } },
@@ -174,8 +174,16 @@ export async function GET(req: Request) {
     const receiptsToday = collectionsTodayAgg._count ?? 0
     const cashToday = r2(collectionsTodayAgg._sum.amount ?? 0)
 
-    // stock value + low stock (purana logic — pcs base, 30-carton threshold)
-    const stockValue = batches.reduce((s, b) => s + b.qty * (b.product.tradePrice / Math.max(1, b.product.unitsPerCarton)), 0)
+    // stock value + low stock (pcs base, 30-carton threshold)
+    // Task 176: Stock Value COST basis — weighted-avg purchase cost (Purchase Entry bills se) ->
+    // product.purchasePrice -> tradePrice fallback. Inventory page jaisa hi (numbers match).
+    const costMap = tenantId ? await unitCostMap(tenantId, new Date()) : new Map<string, number>()
+    const stockValue = r2(batches.reduce((s, b) => {
+      const upc = Math.max(1, b.product.unitsPerCarton || 1)
+      const cost = costMap.get(b.productId)
+        ?? (b.product.purchasePrice != null && b.product.purchasePrice > 0 ? b.product.purchasePrice / upc : b.product.tradePrice / upc)
+      return s + b.qty * cost
+    }, 0))
     const stockByProduct = new Map<string, number>()
     for (const b of batches) stockByProduct.set(b.productId, (stockByProduct.get(b.productId) ?? 0) + b.qty)
     const allProducts = tenantId
