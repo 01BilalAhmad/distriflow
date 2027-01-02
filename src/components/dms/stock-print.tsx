@@ -5,7 +5,8 @@
  * Har warehouse apne page(s) par; products alphabetical "trteeb" mein;
  * System qty Ctns/Boxes/Pcs (bill jaisa hi column order) + khali
  * Physical Count (Ctn/Box/Pcs) columns haath se ginti likhne ke liye
- * + Remarks column. Last page par totals + Counted/Verified signatures.
+ * + Remarks column. Kam rows wale page par blank numbered rows + table
+ * stretch hoti hai (pura A4 fill). Last page par totals + signatures.
  */
 
 import { PrintFrame } from './cbl-print'
@@ -64,7 +65,7 @@ export function StockReportDoc({ warehouses, companyLabel, onClose }: {
           const totalValue = rowsAlpha.reduce((s, r) => s + r.value, 0)
           const isLast = pi === nPages - 1
           return (
-            <div key={`${wh.id}-${pi}`} className="cbl-page bg-white px-7 py-6">
+            <div key={`${wh.id}-${pi}`} className="cbl-page flex flex-col bg-white px-7 py-6">
               {/* header */}
               <div className="mb-3 flex items-start justify-between">
                 <div className="flex items-center gap-3">
@@ -103,8 +104,10 @@ export function StockReportDoc({ warehouses, companyLabel, onClose }: {
                 </>
               )}
 
-              {/* count table */}
-              <table>
+              {/* count table — flex-grow (Task 178): kam rows hon to table stretch ho kar
+                  page ke bottom tak jati hai, extra height rows mein bat ti hai
+                  (count likhne ki jagah bari ho jati hai) — pura A4 page fill */}
+              <table style={{ flex: '1 0 auto' }}>
                 <colgroup>
                   <col style={{ width: 24 }} />
                   <col style={{ width: 198 }} />
@@ -159,6 +162,20 @@ export function StockReportDoc({ warehouses, companyLabel, onClose }: {
                         <td>&nbsp;</td>
                         <td>&nbsp;</td>
                         <td>&nbsp;</td>
+                      </tr>
+                    )
+                  })}
+                  {/* Task 178: khali rows — chunk ROWS_PER_PAGE se kam ho (aakhri page
+                      ya chhoti list) to blank numbered rows add karo: physical count
+                      mein system se bahar items haath se likhne ki jagah mile */}
+                  {Array.from({ length: Math.max(0, ROWS_PER_PAGE - chunk.length) }).map((_, f) => {
+                    const n = pi * ROWS_PER_PAGE + chunk.length + f + 1
+                    return (
+                      <tr key={`filler-${f}`}>
+                        <td className="ctr" style={{ color: '#94a3b8' }}>{n}</td>
+                        {Array.from({ length: 10 }).map((__, c) => (
+                          <td key={c}>&nbsp;</td>
+                        ))}
                       </tr>
                     )
                   })}
