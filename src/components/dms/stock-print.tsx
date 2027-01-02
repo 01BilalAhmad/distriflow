@@ -11,6 +11,7 @@
 
 import { PrintFrame } from './cbl-print'
 import { splitPcs } from './unit-qty'
+import { PrintLogo, usePrintLogo } from './print-logo'
 import type { WarehouseDTO, StockRowDTO } from '@/lib/dms-types'
 
 const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -50,6 +51,7 @@ export function StockReportDoc({ warehouses, companyLabel, onClose }: {
 }) {
   const pages = buildPages(warehouses)
   const distributorName = pages[0]?.wh.distributorName || warehouses[0]?.distributorName || 'Distribution'
+  const logo = usePrintLogo() // Task 179 — Settings se upload kiya gaya distributor logo
 
   return (
     <PrintFrame title="Stock Report — Physical Count Sheet" onClose={onClose} pdfName={companyLabel ? `stock-report-${companyLabel}` : 'stock-report-physical-count'}>
@@ -69,9 +71,12 @@ export function StockReportDoc({ warehouses, companyLabel, onClose }: {
               {/* header */}
               <div className="mb-3 flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-lg font-black text-white" style={{ fontFamily: 'Arial Black, Arial' }}>
-                    {(distributorName || 'DM').slice(0, 2).toUpperCase()}
-                  </div>
+                  <PrintLogo
+                    logo={logo}
+                    initials={(distributorName || 'DM').slice(0, 2).toUpperCase()}
+                    boxClass="flex h-14 w-14 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-lg font-black text-white"
+                    boxStyle={{ fontFamily: 'Arial Black, Arial' }}
+                  />
                   <div>
                     <p className="text-[17px] font-bold leading-tight">{distributorName}</p>
                     <p className="text-[10px] text-slate-600">Stock Report — Physical Stock Count Sheet</p>

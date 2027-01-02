@@ -17,6 +17,7 @@ import { toast } from '@/hooks/use-toast'
 import { fmtQty } from '@/components/dms/unit-qty'
 import { aggregateSchemePromos, orderGrandPayable } from '@/lib/dms-order-calc'
 import type { SummaryDetailDTO, SummaryOrderDTO, SchemeStackRow } from '@/lib/dms-types'
+import { PrintLogo, usePrintLogo } from './print-logo'
 
 // ---------- formatting helpers ----------
 const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -227,6 +228,7 @@ export function PrintFrame({ title, onClose, pdfName, landscape, children }: {
 // 1) LOAD FORM — 2 pages (products load + customers sheet, signatures sheet ke end par)
 // ============================================================
 export function CblLoadFormDoc({ detail, onInvoiceClick }: { detail: SummaryDetailDTO; onInvoiceClick?: (o: SummaryOrderDTO) => void }) {
+  const logo = usePrintLogo() // Task 179 — distributor print logo
   const settled = detail.status === 'SETTLED'
 
   // group products by brand (CBL: BISCUITS etc.)
@@ -282,9 +284,12 @@ export function CblLoadFormDoc({ detail, onInvoiceClick }: { detail: SummaryDeta
       <div className="cbl-page bg-white px-7 py-6">
         <div className="mb-4 flex items-start">
           {/* brand block logo */}
-          <div className="flex h-16 w-16 items-center justify-center rounded-md border-2 border-red-600 bg-red-600 text-4xl font-black text-white" style={{ fontFamily: 'Arial Black, Arial' }}>
-            {detail.distributorName.charAt(0).toUpperCase()}
-          </div>
+          <PrintLogo
+            logo={logo}
+            initials={detail.distributorName.charAt(0).toUpperCase()}
+            boxClass="flex h-16 w-16 items-center justify-center rounded-md border-2 border-red-600 bg-red-600 text-4xl font-black text-white"
+            boxStyle={{ fontFamily: 'Arial Black, Arial' }}
+          />
         </div>
 
         <h1 className="mb-4 text-center text-[19px] font-bold tracking-tight">

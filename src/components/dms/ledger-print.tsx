@@ -7,6 +7,7 @@
  */
 
 import { PrintFrame } from './cbl-print'
+import { PrintLogo, usePrintLogo } from './print-logo'
 import type { LedgerRowDTO, LedgerEntryDTO, LedgerOutletDTO, LedgersData } from '@/lib/dms-types'
 
 const fmt2 = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -29,6 +30,7 @@ export function ShopLedgerStatementDoc({ outlet, distributorName, entries, balan
   balance: number
   onClose: () => void
 }) {
+  const logo = usePrintLogo() // Task 179 — distributor print logo
   const chrono = [...entries].reverse()
   const pages = paginate(chrono)
   const totalDebit = chrono.reduce((s, e) => s + e.debit, 0)
@@ -44,9 +46,12 @@ export function ShopLedgerStatementDoc({ outlet, distributorName, entries, balan
             {/* header */}
             <div className="mb-3 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-16 w-16 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-xl font-black text-white" style={{ fontFamily: 'Arial Black, Arial' }}>
-                  {(distributorName || 'DM').slice(0, 2).toUpperCase()}
-                </div>
+                <PrintLogo
+                  logo={logo}
+                  initials={(distributorName || 'DM').slice(0, 2).toUpperCase()}
+                  boxClass="flex h-16 w-16 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-xl font-black text-white"
+                  boxStyle={{ fontFamily: 'Arial Black, Arial' }}
+                />
                 <div>
                   <p className="text-[17px] font-bold leading-tight">{distributorName || 'Distribution'}</p>
                   <p className="text-[10px] text-slate-600">Shop Ledger — Udhaar Khata</p>
@@ -160,6 +165,7 @@ export function ShopLedgerStatementDoc({ outlet, distributorName, entries, balan
 const SUMMARY_ROWS_PER_PAGE = 24
 
 export function LedgerSummaryDoc({ data, onClose }: { data: LedgersData; onClose: () => void }) {
+  const logo = usePrintLogo() // Task 179 — distributor print logo
   const rows = data.ledgers
   const pages: LedgerRowDTO[][] = []
   for (let i = 0; i < rows.length; i += SUMMARY_ROWS_PER_PAGE) pages.push(rows.slice(i, i + SUMMARY_ROWS_PER_PAGE))
@@ -173,9 +179,12 @@ export function LedgerSummaryDoc({ data, onClose }: { data: LedgersData; onClose
             {/* header */}
             <div className="mb-3 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-14 w-14 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-lg font-black text-white" style={{ fontFamily: 'Arial Black, Arial' }}>
-                  {(rows[0]?.distributorName || 'DM').slice(0, 2).toUpperCase()}
-                </div>
+                <PrintLogo
+                  logo={logo}
+                  initials={(rows[0]?.distributorName || 'DM').slice(0, 2).toUpperCase()}
+                  boxClass="flex h-14 w-14 items-center justify-center rounded-md border-2 border-emerald-700 bg-emerald-700 text-lg font-black text-white"
+                  boxStyle={{ fontFamily: 'Arial Black, Arial' }}
+                />
                 <div>
                   <p className="text-[17px] font-bold leading-tight">{rows[0]?.distributorName || 'Distribution'}</p>
                   <p className="text-[10px] text-slate-600">Shops Ledger Summary — Udhaar Khata (All Shops)</p>

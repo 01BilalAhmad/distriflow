@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,8 +9,9 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDMS, saveSession } from '@/lib/dms-store'
 import { api } from '@/lib/dms-api'
-import { Loader2, Save, Store, Receipt, Phone, Percent, MapPin, Route, CalendarOff, Store as StoreIcon2, KeyRound } from 'lucide-react'
+import { Loader2, Save, Store, Receipt, Phone, Percent, MapPin, Route, CalendarOff, Store as StoreIcon2, KeyRound, Upload, Trash2 } from 'lucide-react'
 import { toast } from '@/hooks/use-toast'
+import { bustPrintLogoCache } from './print-logo'
 
 /**
  * Task 78 — SETTINGS PAGE (user: "setting page bnao Jahan ya sb chezain manage ki ja skin
@@ -27,6 +28,49 @@ import { toast } from '@/hooks/use-toast'
  *  3. Journey Plan (PJP) — Task 82: Jumma OFF day + Unplanned orders (booker app ke
  *     auto-route controls — AppSetting KV: pjpFridayOff / pjpUnplannedEnabled).
  */
+
+/** Task 179 — image ko print-safe data URL banata hai: 400px resize (PNG, transparency
+ *  qaim), bara nikla to white-bg JPEG 0.9 — server limit (500KB) kabhi na tootay */
+async function fileToLogoDataUrl(file: File): Promise<string> {
+  if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(file.type)) {
+    throw new Error('PNG / JPG / WebP image select karein')
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error('Image 5MB se choti ho')
+  }
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const url = URL.createObjectURL(file)
+    const el = new Image()
+    el.onload = () => { URL.revokeObjectURL(url); res(el) }
+    el.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Image load failed')) }
+    el.src = url
+  })
+  const MAX = 400
+  const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight))
+  const w = Math.max(1, Math.round(img.naturalWidth * scale))
+  const h = Math.max(1, Math.round(img.naturalHeight * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas not supported')
+  ctx.drawImage(img, 0, 0, w, h)
+  let out = canvas.toDataURL('image/png')
+  if (out.length > 450_000) {
+    const c2 = document.createElement('canvas')
+    c2.width = w
+    c2.height = h
+    const ctx2 = c2.getContext('2d')
+    if (ctx2) {
+      ctx2.fillStyle = '#ffffff'
+      ctx2.fillRect(0, 0, w, h)
+      ctx2.drawImage(img, 0, 0, w, h)
+      out = c2.toDataURL('image/jpeg', 0.9)
+    }
+  }
+  if (out.length > 500_000) throw new Error('Logo bohat bara hai — thori choti image use karein')
+  return out
+}
 
 interface ProfileForm {
   businessName: string
@@ -62,6 +106,10 @@ export function SettingsView() {
   const [profile, setProfile] = useState<ProfileForm>({ businessName: '', distributorName: '', phone: '', address: '', city: '' })
   const [tax, setTax] = useState<TaxForm>({ filerTaxRate: '0.5', nonFilerTaxRate: '2.5', gstEnabled: true, gstRate: '18' })
   const [pjp, setPjp] = useState<PjpForm>({ fridayOff: true, unplannedEnabled: true })
+  // Task 179 — print logo (AppSetting KV printLogo, data URL)
+  const [logo, setLogo] = useState('')
+  const [logoBusy, setLogoBusy] = useState(false)
+  const logoInputRef = useRef<HTMLInputElement | null>(null)
 
   async function load() {
     if (!user) return
@@ -75,7 +123,7 @@ export function SettingsView() {
       const res = await api<{
         settings: { filerTaxRate: number; nonFilerTaxRate: number; gstEnabled: boolean; gstRate: number }
         pjp: { fridayOff: boolean; unplannedEnabled: boolean }
-        profile: { distributorName: string; phone: string; businessName: string; city: string; address: string }
+        profile: { distributorName: string; phone: string; businessName: string; city: string; address: string; logo?: string }
       }>(`/api/settings?userId=${user.id}`)
       setProfile({
         businessName: res.profile.businessName ?? '',
@@ -84,6 +132,7 @@ export function SettingsView() {
         address: res.profile.address ?? '',
         city: res.profile.city ?? '',
       })
+      setLogo(typeof res.profile.logo === 'string' && res.profile.logo.startsWith('data:image/') ? res.profile.logo : '')
       setTax({
         filerTaxRate: String(res.settings.filerTaxRate),
         nonFilerTaxRate: String(res.settings.nonFilerTaxRate),
@@ -102,6 +151,46 @@ export function SettingsView() {
   }
 
   useEffect(() => { load() }, [user])
+
+  /** Task 179 — logo upload: file -> resize -> PUT settings {logo} -> print cache bust */
+  async function onLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = '' // same file dobara select ho to bhi onChange chale
+    if (!f || !user) return
+    setLogoBusy(true)
+    try {
+      const dataUrl = await fileToLogoDataUrl(f)
+      await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ userId: user.id, logo: dataUrl }),
+      })
+      setLogo(dataUrl)
+      bustPrintLogoCache()
+      toast({ title: 'Logo Save ✓', description: 'Ab print header (Stock Report / Ledger / Load Form) par yahi logo chapta hai' })
+    } catch (err) {
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Logo upload failed', variant: 'destructive' })
+    } finally {
+      setLogoBusy(false)
+    }
+  }
+
+  async function removeLogo() {
+    if (!user || !logo) return
+    setLogoBusy(true)
+    try {
+      await api('/api/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ userId: user.id, logo: '' }),
+      })
+      setLogo('')
+      bustPrintLogoCache()
+      toast({ title: 'Logo Remove ✓', description: 'Print header par pehle wala initials box wapas aa gaya' })
+    } catch (err) {
+      toast({ title: 'Error', description: err instanceof Error ? err.message : 'Logo remove failed', variant: 'destructive' })
+    } finally {
+      setLogoBusy(false)
+    }
+  }
 
   async function saveProfile() {
     if (!user) return
@@ -324,6 +413,37 @@ export function SettingsView() {
             <div className="space-y-1.5">
               <Label htmlFor="city">City</Label>
               <Input id="city" value={profile.city} onChange={(e) => setProfile((p) => ({ ...p, city: e.target.value }))} placeholder="e.g. KhanPur" />
+            </div>
+            {/* Task 179: Print Logo — Settings se upload, print header par chapta hai */}
+            <div className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-md border-2 border-emerald-600 bg-white">
+                {logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={logo} alt="Print logo" className="h-full w-full object-contain" />
+                ) : (
+                  <Store className="h-6 w-6 text-slate-300" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-slate-800">Print Logo</p>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Apna company logo upload karein — Stock Report, Ledger aur Load Form ke header mein
+                  initials box ki jagah <b>yahi logo</b> chapta hai. PNG / JPG (400px tak auto-resize).
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-col gap-1.5">
+                <Button type="button" size="sm" variant="outline" className="h-8 border-emerald-300 text-emerald-700" disabled={logoBusy} onClick={() => logoInputRef.current?.click()}>
+                  {logoBusy ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Upload className="h-3.5 w-3.5 mr-1" />}
+                  {logo ? 'Change' : 'Upload'}
+                </Button>
+                {logo && (
+                  <Button type="button" size="sm" variant="outline" className="h-8 border-rose-200 text-rose-600" disabled={logoBusy} onClick={removeLogo}>
+                    <Trash2 className="h-3.5 w-3.5 mr-1" />
+                    Remove
+                  </Button>
+                )}
+              </div>
+              <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={onLogoFile} />
             </div>
             <Button onClick={saveProfile} disabled={savingProfile} className="w-full bg-emerald-600 hover:bg-emerald-700">
               {savingProfile ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Save className="h-4 w-4 mr-1.5" />}

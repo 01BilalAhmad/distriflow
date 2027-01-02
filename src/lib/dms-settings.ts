@@ -147,3 +147,31 @@ export async function resolveShopChannel(tenantId: string, raw: unknown): Promis
   const list = await readShopCategories(tenantId)
   return matchShopCategory(list, raw) ?? 'GENERAL'
 }
+
+// ============ PRINT LOGO (Task 179) ============
+// Distributor apna logo Settings se upload karta hai — Stock Report / Ledger / Load Form
+// ke header ke initials box ki jagah wahi logo chapta hai. AppSetting KV (data URL string)
+// — Task 78 address jaisa hi zero-migration pattern. Size guard API layer par hai (500KB).
+
+export const LOGO_KEY = 'printLogo'
+
+/** Distributor ka print logo data URL — na ho ya corrupt ho to '' (print docs initials fallback dikhate hain) */
+export async function getDistributorLogo(tenantId?: string | null): Promise<string> {
+  if (!tenantId) return ''
+  const row = await db.appSetting.findUnique({ where: { key_distributorId: { key: LOGO_KEY, distributorId: tenantId } } })
+  return row?.value?.startsWith('data:image/') ? row.value : ''
+}
+
+/** Logo upsert — empty string par purana logo delete (initials box wapas aa jata hai) */
+export async function setDistributorLogo(tenantId: string, dataUrl: string) {
+  const value = dataUrl.trim()
+  if (!value) {
+    await db.appSetting.deleteMany({ where: { key: LOGO_KEY, distributorId: tenantId } })
+    return
+  }
+  await db.appSetting.upsert({
+    where: { key_distributorId: { key: LOGO_KEY, distributorId: tenantId } },
+    update: { value },
+    create: { key: LOGO_KEY, value, distributorId: tenantId },
+  })
+}

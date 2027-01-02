@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { jsonError, tenantProfileId } from '@/lib/dms-scope'
 import { requireUser } from '@/lib/api-auth'
-import { getTaxRates, getGstSettings, getDistributorAddress, setDistributorAddress, TAX_KEYS, GST_KEYS } from '@/lib/dms-settings'
+import { getTaxRates, getGstSettings, getDistributorAddress, setDistributorAddress, getDistributorLogo, setDistributorLogo, TAX_KEYS, GST_KEYS } from '@/lib/dms-settings'
 import { getPjpSettings, upsertPjpFlag, PJP_KEYS } from '@/lib/dms-pjp'
 import { audit } from '@/lib/audit'
 
@@ -14,10 +14,11 @@ export async function GET(req: Request) {
     if ('error' in auth) return auth.error
     const user = auth.user
     const tenantId = await tenantProfileId(user.id)
-    const [rates, gst, address, pjp] = await Promise.all([
+    const [rates, gst, address, logo, pjp] = await Promise.all([
       getTaxRates(tenantId),
       getGstSettings(tenantId),
       getDistributorAddress(tenantId),
+      getDistributorLogo(tenantId),
       getPjpSettings(tenantId),
     ])
     return Response.json({
@@ -40,6 +41,8 @@ export async function GET(req: Request) {
         businessName: user?.profile?.businessName ?? '',
         city: user?.profile?.city ?? '',
         address,
+        // Task 179: print logo (data URL) — print docs ke header initials box ki jagah
+        logo,
       },
     })
   } catch (e) {
@@ -59,7 +62,7 @@ export async function PUT(req: Request) {
     const user = auth.user
 
     const body = await req.json()
-    const { filerTaxRate, nonFilerTaxRate, gstEnabled, gstRate, distributorName, phone, businessName, city, address, pjpFridayOff, pjpUnplannedEnabled } = body as {
+    const { filerTaxRate, nonFilerTaxRate, gstEnabled, gstRate, distributorName, phone, businessName, city, address, logo, pjpFridayOff, pjpUnplannedEnabled } = body as {
       userId?: string // legacy — IGNORE
       filerTaxRate?: number
       nonFilerTaxRate?: number
@@ -70,6 +73,7 @@ export async function PUT(req: Request) {
       businessName?: string
       city?: string
       address?: string
+      logo?: string
       // Task 82: PJP toggles — Jumma OFF day + Unplanned orders
       pjpFridayOff?: boolean | number | string
       pjpUnplannedEnabled?: boolean | number | string
@@ -95,6 +99,17 @@ export async function PUT(req: Request) {
     }
     // Task 78b: address AppSetting KV mein (zero migration) — khali value purani line hata deta hai
     if (pAddr !== undefined) await setDistributorAddress(tenantId, pAddr)
+    // Task 179: print logo save/remove — data:image/* data URL (client resize 400px, ~<500KB)
+    if (logo !== undefined) {
+      const v = typeof logo === 'string' ? logo.trim() : ''
+      if (v && !/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)) {
+        return jsonError('Logo PNG/JPG/WebP image ka data URL hona chahiye')
+      }
+      if (v.length > 500_000) {
+        return jsonError('Logo bohat bara hai — 400px se choti image use karein (Settings khud resize karta hai)')
+      }
+      await setDistributorLogo(tenantId, v)
+    }
     if (pName !== undefined || pPhone !== undefined) {
       await db.user.update({
         where: { id: user.id },
@@ -149,7 +164,7 @@ export async function PUT(req: Request) {
       return jsonError(err instanceof Error ? err.message : 'Invalid setting')
     }
 
-    const [rates, gst, freshAddr, freshPjp] = await Promise.all([getTaxRates(tenantId), getGstSettings(tenantId), getDistributorAddress(tenantId), getPjpSettings(tenantId)])
+    const [rates, gst, freshAddr, freshLogo, freshPjp] = await Promise.all([getTaxRates(tenantId), getGstSettings(tenantId), getDistributorAddress(tenantId), getDistributorLogo(tenantId), getPjpSettings(tenantId)])
     // Task 35: SETTINGS_UPDATE — tax/GST/profile settings badalne ka record
     await audit(
       { id: user.id, name: user.name, role: user.role, tenantId },
@@ -174,6 +189,7 @@ export async function PUT(req: Request) {
         businessName: fresh?.profile?.businessName ?? '',
         city: fresh?.profile?.city ?? '',
         address: freshAddr,
+        logo: freshLogo,
       },
     })
   } catch (e) {
